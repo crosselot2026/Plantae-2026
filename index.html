@@ -1582,7 +1582,9 @@ async function drawNovedades() {
     ' en ' + pedidosUnicos + ' pedido' + (pedidosUnicos !== 1 ? 's' : '');
 
   if (filtered.length === 0) {
-    novOut.innerHTML = `<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios en el período seleccionado.<br><small style="color:#999">(${historialRows.length} filas totales en historial)</small></div>`;
+    const sample = historialRows[0] ? JSON.stringify(historialRows[0]).slice(0,200) : 'vacío';
+    const sampleDate = historialRows[0] ? Object.values(historialRows[0])[0] : '—';
+    novOut.innerHTML = `<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios en el período seleccionado.<br><small style="color:#999">(${historialRows.length} filas · fecha muestra: "${sampleDate}" · parseTS="${parseTS(sampleDate)}")</small></div>`;
     return;
   }
 
