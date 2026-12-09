@@ -1536,10 +1536,18 @@ async function drawNovedades() {
     try {
       const resp = await fetch(HISTORIAL_CSV_URL + '&cachebust=' + Date.now());
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const text = await resp.text();
+      let text = await resp.text();
+      // Strip BOM if present
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
       const wb   = XLSX.read(text, { type: 'string', cellDates: false });
       const ws   = wb.Sheets[wb.SheetNames[0]];
-      historialRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false, range: 0 });
+      const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false, range: 0 });
+      // Normalize keys to remove invisible characters
+      historialRows = rawRows.map(r => {
+        const clean = {};
+        Object.keys(r).forEach(k => { clean[k.trim().replace(/^﻿/,'')] = r[k]; });
+        return clean;
+      });
     } catch(err) {
       historialRows = [];
       setupMsg.style.display = 'block';
