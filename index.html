@@ -1602,10 +1602,23 @@ async function drawNovedades() {
     return;
   }
 
-  // ── Deduplicar (doble trigger) ──
+  // Convierte serial de Excel a fecha legible si corresponde
+  function fmtVal(v) {
+    if (!v || v.trim() === '') return '';
+    if (/^\d{5}$/.test(v.trim())) {
+      const n = parseInt(v);
+      if (n > 40000 && n < 55000) {
+        const d = new Date((n - 25569) * 86400 * 1000);
+        return d.toLocaleDateString('es-CL');
+      }
+    }
+    return v;
+  }
+
+  // ── Deduplicar (doble trigger) — sin incluir timestamp ──
   const seen = new Set();
   const deduped = filtered.filter(r => {
-    const sig = `${r['Fecha']}|${r['N° COMEX']}|${r['Campo']}|${r['Valor anterior']}|${r['Valor nuevo']}`;
+    const sig = `${r['N° COMEX']}|${r['Campo']}|${r['Valor anterior']}|${r['Valor nuevo']}`;
     if (seen.has(sig)) return false;
     seen.add(sig); return true;
   });
@@ -1648,17 +1661,19 @@ async function drawNovedades() {
         <tbody>`;
     data.cambios.forEach((r, i) => {
       const ts = parseTS(r['Fecha']);
-      const isToday = ts && ts >= today;
+      const isLatest = i === 0;
       const tsStr = ts ? (ts.toLocaleDateString('es-CL') + ' ' + ts.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})) : (r['Fecha']||'');
       const user = (r['Usuario']||'').replace(/@.*$/,'');
+      const rowBg = isLatest ? 'background:#fffde7;' : 'background:#f8f8f8;opacity:0.75;';
       const tdBase = 'padding:6px 12px;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      const textMuted = isLatest ? '' : 'color:#9ca3af;';
       html += `
-          <tr style="${isToday ? 'background:#fffde7;' : (i%2===1?'background:#fafafa;':'')}">
-            <td style="${tdBase}color:var(--gray);">${esc(tsStr)}</td>
-            <td style="${tdBase}font-weight:600;color:#1a202c;">${esc(r['Campo']||'')}</td>
-            <td style="${tdBase}color:#b91c1c;text-decoration:line-through;">${esc(r['Valor anterior']||'')}</td>
-            <td style="${tdBase}color:#166534;font-weight:600;">${esc(r['Valor nuevo']||'')}</td>
-            <td style="${tdBase}color:var(--gray);">${esc(user)}</td>
+          <tr style="${rowBg}">
+            <td style="${tdBase}${textMuted}">${esc(tsStr)}</td>
+            <td style="${tdBase}${isLatest?'font-weight:600;color:#1a202c;':textMuted}">${esc(r['Campo']||'')}</td>
+            <td style="${tdBase}${isLatest?'color:#b91c1c;':'color:#d1a0a0;'}text-decoration:line-through;">${esc(fmtVal(r['Valor anterior']||''))}</td>
+            <td style="${tdBase}${isLatest?'color:#166534;font-weight:600;':'color:#86a893;'}">${esc(fmtVal(r['Valor nuevo']||''))}</td>
+            <td style="${tdBase}${textMuted}">${esc(user)}</td>
           </tr>`;
     });
     html += '</tbody></table></div>';
@@ -1712,29 +1727,49 @@ function drawGanttOps() {
   const allRows = rows.map(r => {
     const gdDate  = parseD(r['Fecha Guía de Despacho']);
     const b1s     = parseD(r['Fecha N° Pedido Laudus (ERP)']);
-    const b1e     = gdDate || parseD(r['Fecha Compromiso Entrega Produccion']) || parseD(r['ETD']);
-    const b2s     = parseD(r['ETD']);
+    const etdDate2 = parseD(r['ETD']);
+    const b1e     = gdDate || parseD(r['Fecha Compromiso Entrega Produccion']) || etdDate2;
+    const b2s     = etdDate2;
     const b2e     = parseD(r['ETA ']);
+    const compDate = parseD(r['Fecha Compromiso Entrega Produccion']);
     const stackSSheet = parseD(r['STACKING INICIO']);
     const stackESheet = parseD(r['STACKING CIERRE']);
-    const stackS  = stackSSheet || (gdDate && b2s ? gdDate : null);
-    const stackE  = stackESheet || (gdDate && b2s ? b2s    : null);
+
+    // Stacking: real si existe, tentativo si hay ETD
+    let stackS, stackE, stackTentativo = false;
+    if (stackSSheet || stackESheet) {
+      stackS = stackSSheet; stackE = stackESheet;
+    } else if (etdDate2) {
+      const tipoEnvio = (r['Tipo Envio'] || '').toUpperCase();
+      const tipoEmb2  = (r['Tipo Embarque'] || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+      let dias;
+      if (tipoEmb2.includes('aer')) dias = 2;
+      else if (tipoEnvio.includes('LCL')) dias = 10;
+      else if (tipoEnvio.includes('FCL')) dias = 5;
+      else dias = 7;
+      stackE = new Date(etdDate2.getTime() - dias * DAY_MS);
+      stackS = new Date(stackE.getTime() - DAY_MS);
+      stackTentativo = true;
+    } else {
+      stackS = null; stackE = null;
+    }
+
     const bookingPendiente = b1s && !b2s;
     const hasGD    = !!gdDate;
-    const etdDate2 = parseD(r['ETD']);
-    const compDate = parseD(r['Fecha Compromiso Entrega Produccion']);
-    // Sección 2: ETD dentro de 3 semanas; si no hay ETD, usar Compromiso como fallback
+    // Sección 1 (Despachado): stacking cierre ya pasó o tiene guía de despacho
+    const stackPassed = stackE && stackE < today;
+    // Sección 2 (Próximo): ETD dentro de 3 semanas o Compromiso como fallback
     const in3weeks = (etdDate2 && (etdDate2 - today) <= 21 * DAY_MS && etdDate2 >= today)
                   || (!etdDate2 && compDate && (compDate - today) <= 21 * DAY_MS && compDate >= today);
     let section;
-    if (hasGD)         section = 1;
-    else if (in3weeks) section = 2;
-    else               section = 3;
-    return { r, b1s, b1e, b2s, b2e, stackS, stackE, bookingPendiente, section };
+    if (stackPassed || hasGD) section = 1;
+    else if (in3weeks)        section = 2;
+    else                      section = 3;
+    return { r, b1s, b1e, b2s, b2e, stackS, stackE, stackTentativo, bookingPendiente, section };
   }).filter(({ b1s, b2s, stackS, section }) =>
     section === 1 ? !!(b1s || b2s) :
     section === 2 ? !!(b1s || b2s) :
-    !!(b1s || b2s || stackS)  // section 3: needs at least one date
+    !!(b1s || b2s || stackS)
   );
 
   const filtered = cliFilter
@@ -1771,8 +1806,8 @@ function drawGanttOps() {
   const fromEl = document.getElementById('gantt-ops-from');
   const toEl   = document.getElementById('gantt-ops-to');
   const toISO  = d => d.toISOString().split('T')[0];
-  if (!fromEl.value) fromEl.value = toISO(dataMin);
-  if (!toEl.value)   toEl.value   = toISO(dataMax);
+  if (!fromEl.value) { const d=new Date(today); d.setDate(d.getDate()-60); fromEl.value=toISO(d); }
+  if (!toEl.value)   { const d=new Date(today); d.setDate(d.getDate()+60); toEl.value=toISO(d); }
 
   const minDate   = parseD(fromEl.value) || dataMin;
   const maxDate   = parseD(toEl.value)   || dataMax;
@@ -1877,7 +1912,7 @@ function drawGanttOps() {
       ctx.fillText('Sin pedidos en esta categoría', 12, ROW_H/2+5);
     }
 
-    secRows.forEach(({ r, b1s, b1e, b2s, b2e, stackS, stackE, bookingPendiente }, i) => {
+    secRows.forEach(({ r, b1s, b1e, b2s, b2e, stackS, stackE, stackTentativo, bookingPendiente }, i) => {
       const y = i * ROW_H; const midY = y + ROW_H/2;
 
       ctx.fillStyle='#fff'; ctx.fillRect(0,y,totalW,ROW_H);
@@ -1910,7 +1945,9 @@ function drawGanttOps() {
       ctx.fillStyle='#1e293b'; ctx.font='700 11px -apple-system,sans-serif';
       const _comexRefO=(r['N° Ref. COMEX']||'').trim();
       const _laudusRefO=(r['N° Pedido Laudus']||'').trim().replace(/^nan$/i,'');
-      const ref=_laudusRefO?`${_comexRefO} / ${_laudusRefO}`:_comexRefO;
+      const _parcialO=(r['N° Parcial Ref. COMEX']||'').trim().replace(/^nan$/i,'').replace(/^0$/,'');
+      const _comexLabelO=_parcialO?`${_comexRefO}-${_parcialO}`:_comexRefO;
+      const ref=_laudusRefO?`${_comexLabelO} / ${_laudusRefO}`:_comexLabelO;
       ctx.fillText(String(ref).substring(0,26),8,midY-5);
       ctx.fillStyle='#64748b'; ctx.font='10px -apple-system,sans-serif';
       ctx.fillText((r['Cliente']||'').substring(0,22),8,midY+7);
@@ -1930,7 +1967,7 @@ function drawGanttOps() {
         x1=Math.max(x1,xMin); x2=Math.min(x2,xMax);
         const bw=Math.max(x2-x1,5);
         if(x2<=xMin||x1>=xMax)return;
-        const isLight=barColor==='#fef08a';
+        const isLight=barColor==='#fef08a'||barColor==='#fbcfe8';
         ctx.globalAlpha=0.88; ctx.fillStyle=barColor;
         roundRect(ctx,x1,BY,bw,BH,3); ctx.fill();
         ctx.globalAlpha=1; ctx.strokeStyle=barColor; ctx.lineWidth=1;
@@ -1945,7 +1982,7 @@ function drawGanttOps() {
         subHits.push({x1,x2,y1:BY-2,y2:BY+BH+2,label:lbl||'',start,end});
       }
       drawBar(b1s,b1e,'#f59e0b','ERP → Despacho');
-      drawBar(stackS,stackE,'#fef08a','Stacking/ZP');
+      drawBar(stackS,stackE,stackTentativo?'#fbcfe8':'#fef08a',stackTentativo?'STK tentativo':'Stacking/ZP');
       drawBar(b2s,b2e,'#3b82f6','ETD → ETA');
       if(bookingPendiente&&b1e){
         drawBar(b1e,new Date(b1e.getTime()+21*DAY_MS),'#94a3b8','Booking pendiente');
