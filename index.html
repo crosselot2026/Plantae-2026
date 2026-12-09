@@ -1550,8 +1550,8 @@ async function drawNovedades() {
       });
     } catch(err) {
       historialRows = [];
-      setupMsg.style.display = 'block';
-      novOut.innerHTML = '';
+      setupMsg.style.display = 'none';
+      novOut.innerHTML = `<div style="text-align:center;padding:36px;color:red;font-size:12px;">Error cargando historial: ${err.message}</div>`;
       document.getElementById('nov-count').textContent = '—';
       return;
     }
@@ -1582,7 +1582,7 @@ async function drawNovedades() {
     ' en ' + pedidosUnicos + ' pedido' + (pedidosUnicos !== 1 ? 's' : '');
 
   if (filtered.length === 0) {
-    novOut.innerHTML = '<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios registrados en el período seleccionado.</div>';
+    novOut.innerHTML = `<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios en el período seleccionado.<br><small style="color:#999">(${historialRows.length} filas totales en historial)</small></div>`;
     return;
   }
 
