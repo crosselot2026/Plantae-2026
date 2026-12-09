@@ -1546,14 +1546,21 @@ async function drawNovedades() {
       let text = await resp.text();
       // Strip BOM if present
       if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-      const wb   = XLSX.read(text, { type: 'string', cellDates: false });
-      const ws   = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: true, range: 0 });
-      // Normalize keys to remove invisible characters
-      historialRows = rawRows.map(r => {
-        const clean = {};
-        Object.keys(r).forEach(k => { clean[k.trim().replace(/^﻿/,'')] = String(r[k]); });
-        return clean;
+      // Parse CSV manually to keep all values as plain strings
+      const lines = text.trim().split('\n');
+      const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
+      historialRows = lines.slice(1).filter(l => l.trim()).map(line => {
+        // Simple CSV split respecting quoted fields
+        const vals = []; let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          if (line[i] === '"') { inQ = !inQ; }
+          else if (line[i] === ',' && !inQ) { vals.push(cur.trim()); cur = ''; }
+          else { cur += line[i]; }
+        }
+        vals.push(cur.trim());
+        const row = {};
+        headers.forEach((h, i) => { row[h] = vals[i] || ''; });
+        return row;
       });
     } catch(err) {
       historialRows = [];
