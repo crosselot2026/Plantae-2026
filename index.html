@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Seguimiento Exportaciones — Plantae Labs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root {
+  --green: #1e5e3e;
+  --green2: #2d7a55;
+  --green-pale: #e8f5ee;
+  --blue: #1d4ed8;
+  --blue-pale: #dbeafe;
+  --yellow: #d97706;
+  --yellow-pale: #fef3c7;
+  --red: #b91c1c;
+  --red-pale: #fee2e2;
+  --gray: #6b7280;
+  --gray-bg: #f4f6f8;
+  --border: #e2e8f0;
+  --white: #fff;
+  --shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--gray-bg); color: #1a202c; font-size: 13px; }
+
+/* HEADER */
+header {
+  background: linear-gradient(135deg, var(--green) 0%, var(--green2) 100%);
+  color: white; padding: 14px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+header h1 { font-size: 17px; font-weight: 600; }
+header .sub { font-size: 11px; opacity: 0.75; margin-top: 2px; }
+.btn-load {
+  background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35);
+  color: white; border-radius: 7px; padding: 8px 16px; font-size: 12px;
+  cursor: pointer; transition: background .15s;
+}
+.btn-load:hover { background: rgba(255,255,255,0.28); }
+#file-input { display: none; }
+
+/* UPLOAD */
+#upload-zone {
+  display: flex; align-items: center; justify-content: center;
+  min-height: calc(100vh - 58px);
+}
+.upload-card {
+  background: white; border: 2px dashed var(--green2); border-radius: 16px;
+  padding: 52px 72px; text-align: center; max-width: 480px;
+  box-shadow: var(--shadow);
+}
+.upload-card .icon { font-size: 52px; margin-bottom: 14px; }
+.upload-card h2 { font-size: 20px; color: var(--green); margin-bottom: 8px; }
+.upload-card p { color: var(--gray); margin-bottom: 24px; line-height: 1.6; }
+.btn-primary {
+  background: var(--green); color: white; border: none;
+  border-radius: 8px; padding: 12px 28px; font-size: 14px;
+  font-weight: 500; cursor: pointer;
+}
+.btn-primary:hover { background: var(--green2); }
+
+/* DASHBOARD */
+#dashboard { display: none; padding: 18px 22px; }
+
+/* STATS */
+.stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.stat {
+  background: white; border-radius: 10px; padding: 14px 18px;
+  flex: 1; min-width: 130px; box-shadow: var(--shadow);
+  border-left: 4px solid var(--green);
+}
+.stat .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--gray); margin-bottom: 4px; }
+.stat .val { font-size: 26px; font-weight: 700; color: var(--green); line-height: 1; }
+.stat .sub { font-size: 10px; color: var(--gray); margin-top: 3px; }
+.stat.blue  { border-color: var(--blue);   } .stat.blue  .val { color: var(--blue); }
+.stat.yellow{ border-color: var(--yellow); } .stat.yellow .val { color: var(--yellow); }
+.stat.red   { border-color: var(--red);    } .stat.red   .val { color: var(--red); }
+.stat.gray  { border-color: #94a3b8;       } .stat.gray  .val { color: #475569; }
+
+/* FILTERS */
+.filters {
+  background: white; border-radius: 10px; padding: 12px 16px;
+  margin-bottom: 14px; box-shadow: var(--shadow);
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;
+}
+.fg { display: flex; flex-direction: column; gap: 3px; }
+.fg label { font-size: 10px; font-weight: 700; color: var(--gray); text-transform: uppercase; letter-spacing: .4px; }
+.fg input, .fg select {
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 9px; font-size: 12px; background: var(--gray-bg); min-width: 130px;
+}
+.fg input:focus, .fg select:focus { outline: none; border-color: var(--green2); background: white; }
+.btn-reset {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 12px; font-size: 12px; cursor: pointer; color: var(--gray); align-self: flex-end;
+}
+.btn-reset:hover { background: var(--gray-bg); }
+.btn-period {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 10px; font-size: 11px; cursor: pointer; color: var(--green);
+  font-weight: 600; white-space: nowrap;
+}
+.btn-period:hover { background: #f0faf4; border-color: var(--green); }
+.btn-sort { background:none; border:1px solid var(--border); border-radius:20px; padding:5px 14px; font-size:12px; cursor:pointer; color:var(--green); font-weight:600; white-space:nowrap; }
+.btn-sort:hover { background:#f0faf4; border-color:var(--green); }
+.btn-sort-active { background:var(--green); border:1px solid var(--green); border-radius:20px; padding:5px 14px; font-size:12px; cursor:pointer; color:#fff; font-weight:700; white-space:nowrap; }
+.sort-bar { display:flex; align-items:center; gap:8px; padding:8px 16px; background:#f8fafc; border-bottom:1px solid var(--border); }
+#count { align-self: flex-end; font-size: 11px; color: var(--gray); margin-left: auto; }
+
+/* TABS */
+.tabs { display:flex; gap:0; margin-bottom:14px; }
+.tab-btn {
+  padding: 9px 22px; font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--border); background: white; color: var(--gray);
+  transition: all .15s;
+}
+.tab-btn:first-child { border-radius: 8px 0 0 8px; }
+.tab-btn:last-child  { border-radius: 0 8px 8px 0; }
+.tab-btn.active { background: var(--green); color: white; border-color: var(--green); }
+.tab-btn:not(:first-child) { border-left: none; }
+
+/* GANTT */
+#gantt-view { display: none; }
+.gantt-wrap {
+  background: white; border-radius: 10px; box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.gantt-scroll { overflow-x: auto; overflow-y: auto; max-height: calc(100vh - 280px); }
+.gantt-info { padding: 8px 16px; font-size: 11px; color: var(--gray); border-bottom: 1px solid var(--border); display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+.legend-item { display:inline-flex; align-items:center; gap:5px; }
+.legend-box { width:16px; height:10px; border-radius:3px; display:inline-block; }
+
+/* COLUMN TOGGLE */
+.col-toggle-wrap {
+  background: white; border-radius: 10px; padding: 10px 16px;
+  margin-bottom: 14px; box-shadow: var(--shadow);
+}
+.col-toggle-wrap summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--green); user-select: none; }
+.col-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.col-pill {
+  border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px;
+  font-size: 11px; cursor: pointer; user-select: none; transition: all .12s;
+  background: white; color: #374151;
+}
+.col-pill.on { background: var(--green); color: white; border-color: var(--green); }
+
+/* TABLE */
+.table-wrap {
+  background: white; border-radius: 10px; box-shadow: var(--shadow);
+  overflow: auto; max-height: calc(100vh - 310px);
+}
+table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; }
+thead { position: sticky; top: 0; z-index: 10; }
+thead th {
+  background: var(--green); color: white; padding: 9px 11px;
+  text-align: left; white-space: nowrap; font-weight: 500; font-size: 11px;
+  cursor: pointer; user-select: none; border-right: 1px solid rgba(255,255,255,0.15);
+}
+thead th:hover { background: var(--green2); }
+thead th .si { font-size: 9px; margin-left: 3px; opacity: .6; }
+
+/* Section header colors */
+.th-pedido   { background: #1e5e3e !important; }
+.th-prod     { background: #1e4e8c !important; }
+.th-aduana   { background: #7c3aed !important; }
+.th-embarque { background: #b45309 !important; }
+.th-llegada  { background: #065f46 !important; }
+.th-docs     { background: #1e40af !important; }
+.th-kpi      { background: #4c1d95 !important; }
+
+tbody tr { border-bottom: 1px solid #f1f5f9; }
+tbody tr:hover { background: var(--green-pale); }
+tbody td { padding: 7px 11px; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.empty-state { text-align: center; padding: 48px; color: var(--gray); }
+
+/* BADGES */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.b-green  { background: #d1fae5; color: #065f46; }
+.b-blue   { background: #dbeafe; color: #1e40af; }
+.b-yellow { background: #fef3c7; color: #92400e; }
+.b-red    { background: #fee2e2; color: #991b1b; }
+.b-gray   { background: #f3f4f6; color: #374151; }
+.b-purple { background: #ede9fe; color: #5b21b6; }
+
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
+
+/* REPORTE CLIENTE */
+#report-view { display: none; }
+#novedades-view { display: none; }
+.nov-table { width:100%; border-collapse:collapse; font-size:12px; }
+.nov-table th { background:var(--green); color:white; padding:8px 10px; text-align:left; font-size:11px; font-weight:700; white-space:nowrap; position:sticky; top:0; }
+.nov-table td { padding:7px 10px; border-bottom:1px solid var(--border); vertical-align:middle; white-space:nowrap; }
+.nov-table tr:hover td { background:#f0fdf4; }
+.nov-row-today td { background:#fffbeb !important; }
+.nov-row-today:hover td { background:#fef3c7 !important; }
+.report-wrap { background: white; border-radius: 10px; box-shadow: var(--shadow); padding: 24px; }
+.report-controls { display: flex; gap: 10px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.btn-report-pdf  { background: var(--green); color: white; border: none; border-radius: 7px; padding: 8px 16px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.btn-report-xlsx { background: #1d4ed8; color: white; border: none; border-radius: 7px; padding: 8px 16px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.btn-report-pdf:hover  { background: #15493a; }
+.btn-report-xlsx:hover { background: #1e40af; }
+.report-header-box { display: flex; justify-content: space-between; align-items: flex-start; padding: 16px 20px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; margin-bottom: 20px; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.report-table thead th { background: var(--green); color: white; padding: 8px 10px; text-align: left; white-space: nowrap; font-size: 11px; font-weight: 600; border-right: 1px solid rgba(255,255,255,0.15); }
+.report-table tbody tr { border-bottom: 1px solid var(--border); }
+.report-table tbody tr:hover { background: var(--green-pale); }
+.report-table tbody td { padding: 7px 10px; white-space: nowrap; }
+.report-empty { text-align: center; padding: 60px; color: var(--gray); }
+
+</style>
+</head>
+<body>
+
+<!-- ── LOGIN SCREEN ───────────────────────────────────────────────────────── -->
+<div id="login-screen" style="position:fixed;inset:0;background:#f0f4f0;display:flex;align-items:center;justify-content:center;z-index:9999;">
+  <div style="background:#fff;border-radius:16px;padding:40px 36px;max-width:380px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.12);text-align:center;">
+    <div style="font-size:2.4rem;margin-bottom:8px">🌿</div>
+    <h2 style="margin:0 0 4px;color:#1e5e3e;font-size:1.3rem">Plantae Labs</h2>
+    <p style="margin:0 0 28px;color:#64748b;font-size:.9rem">Seguimiento de Exportaciones</p>
+    <input id="l-user" type="text" placeholder="Usuario (RUT sin puntos ni guión)"
+      style="width:100%;box-sizing:border-box;padding:10px 14px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:.95rem;margin-bottom:12px;outline:none;"
+      onkeydown="if(event.key==='Enter')document.getElementById('l-pass').focus()">
+    <input id="l-pass" type="password" placeholder="Contraseña"
+      style="width:100%;box-sizing:border-box;padding:10px 14px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:.95rem;margin-bottom:16px;outline:none;"
+      onkeydown="if(event.key==='Enter')doLogin()">
+    <button onclick="doLogin()"
+      style="width:100%;padding:11px;background:#1e5e3e;color:#fff;border:none;border-radius:8px;font-size:1rem;font-weight:700;cursor:pointer;">
+      Ingresar
+    </button>
+    <div id="l-err" style="margin-top:12px;color:#ef4444;font-size:.85rem;min-height:18px"></div>
+  </div>
+</div>
+
+<header>
+  <div>
+    <h1>🌿 Seguimiento de Exportaciones — Plantae Labs</h1>
+    <div class="sub" id="loaded-info">Carga el archivo para visualizar los datos</div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <button class="btn-load" id="btn-refresh" onclick="loadFromSheets(true)">↺ Actualizar</button>
+  </div>
+</header>
+
+<!-- LOADING -->
+<div id="upload-zone">
+  <div class="upload-card">
+    <div class="icon" id="load-icon" style="font-size:2.5rem">⏳</div>
+    <h2 id="load-title">Cargando datos…</h2>
+    <p id="load-msg">Conectando con Google Sheets</p>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <div class="stats" id="stats"></div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('table')">📋 Tabla</button>
+    <button class="tab-btn" onclick="switchTab('gantt')">📅 Gantt (todos los pedidos)</button>
+    <button class="tab-btn" onclick="switchTab('gantt-ops')">🗂️ Gantt Seccionada</button>
+    <button class="tab-btn" onclick="switchTab('report')">📄 Reporte Cliente</button>
+    <button class="tab-btn" onclick="switchTab('novedades')">🔔 Novedades</button>
+  </div>
+
+  <!-- TABLE VIEW -->
+  <div id="table-view">
+  <div class="filters" id="filters-bar">
+    <div class="fg"><label>Buscar</label><input type="text" id="f-q" placeholder="Cliente, producto, ref…" oninput="render()"></div>
+    <div class="fg"><label>Estado Pedido</label><select id="f-ep" onchange="render()"><option value="">Todos</option></select></div>
+    <div class="fg"><label>Estado Embarque</label><select id="f-ee" onchange="render()"><option value="">Todos</option></select></div>
+    <div class="fg"><label>OTD</label><select id="f-otd" onchange="render()"><option value="">Todos</option></select></div>
+    <div class="fg"><label>País Destino</label><select id="f-pais" onchange="render()"><option value="">Todos</option></select></div>
+    <div class="fg"><label>Cliente</label><select id="f-cli" onchange="render()"><option value="">Todos</option></select></div>
+    <div class="fg"><label>Tipo Embarque</label><select id="f-te" onchange="render()"><option value="">Todos</option></select></div>
+    <button class="btn-reset" onclick="resetFilters()">✕ Limpiar</button>
+    <span id="count"></span>
+  </div>
+
+  <details class="col-toggle-wrap" id="col-toggle-wrap">
+    <summary>⚙️ Columnas visibles</summary>
+    <div class="col-pills" id="col-pills"></div>
+  </details>
+
+  <div class="table-wrap">
+    <table>
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  </div><!-- /table-view -->
+
+  <!-- GANTT VIEW -->
+  <div id="gantt-view">
+    <div class="gantt-wrap">
+      <div class="gantt-info">
+        <span><strong id="gantt-count">0</strong> pedidos</span>
+        <div class="fg" style="flex-direction:row;align-items:center;gap:6px;">
+          <label style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;">Cliente</label>
+          <select id="gantt-cli" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;min-width:150px;" onchange="drawGantt()">
+            <option value="">Todos</option>
+          </select>
+        </div>
+        <select id="gantt-sort" style="display:none;" onchange="drawGantt()">
+          <option value="correlativo">Por correlativo</option>
+          <option value="cliente">Por cliente (A-Z)</option>
+        </select>
+        <!-- Atajos de período -->
+        <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;margin-right:2px;">Período</span>
+          <button class="btn-period" onclick="setPeriod(-30,30)">±30 días</button>
+          <button class="btn-period" onclick="setPeriod(-60,60)">±60 días</button>
+          <button class="btn-period" onclick="setPeriod(0,60)">Próximos 60d</button>
+          <button class="btn-period" onclick="setPeriod(0,90)">Próximos 90d</button>
+          <button class="btn-period" onclick="setPeriod(-90,0)">Últimos 3m</button>
+          <button class="btn-period" onclick="setPeriod(-180,180)">6 meses</button>
+          <button class="btn-reset" onclick="resetGanttDates()" style="margin-left:2px;">↺ Todo</button>
+        </div>
+        <div class="fg" style="flex-direction:row;align-items:center;gap:6px;">
+          <label style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;">Desde</label>
+          <input type="date" id="gantt-from" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;" onchange="drawGantt()">
+        </div>
+        <div class="fg" style="flex-direction:row;align-items:center;gap:6px;">
+          <label style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;">Hasta</label>
+          <input type="date" id="gantt-to" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;" onchange="drawGantt()">
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--green);padding:5px 12px;border:1px solid var(--green);border-radius:6px;user-select:none;" title="Oculta pedidos con estado 'Producto recepcionado por cliente' o 'Entregado'">
+          <input type="checkbox" id="gantt-activos" onchange="drawGantt()" style="accent-color:var(--green);width:14px;height:14px;">
+          Solo carga activa
+        </label>
+        <span style="margin-left:8px"></span>
+        <span class="legend-item"><span class="legend-box" style="background:#f59e0b"></span> Pedido → Guía Despacho</span>
+        <span class="legend-item"><span class="legend-box" style="background:#fef08a;border:1px solid #ca8a04"></span> Stacking / ZP</span>
+        <span class="legend-item"><span class="legend-box" style="background:#3b82f6"></span> ETD → ETA (Tránsito)</span>
+        <span class="legend-item"><span class="legend-box" style="background:#94a3b8"></span> Booking pendiente</span>
+        <span class="legend-item"><span style="display:inline-block;width:10px;height:14px;background:#7c3aed;clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);vertical-align:middle;margin-right:4px;"></span> ATA real</span>
+        <span class="legend-item" style="display:inline-flex;align-items:center;gap:5px;">
+          <span style="display:inline-block;width:3px;height:16px;background:#ef4444;border-radius:2px"></span> Hoy
+        </span>
+      </div>
+      <div class="sort-bar">
+        <span style="font-size:11px;font-weight:700;color:#64748b;margin-right:4px;">Ordenar:</span>
+        <button id="gantt-sort-btn-corr" class="btn-sort-active" onclick="setGanttSort('correlativo')">Por correlativo</button>
+        <button id="gantt-sort-btn-cli" class="btn-sort" onclick="setGanttSort('cliente')">Por cliente (A-Z)</button>
+      </div>
+      <div class="gantt-scroll">
+        <canvas id="gantt-head-canvas" style="display:block;position:sticky;top:0;z-index:10;"></canvas>
+        <canvas id="gantt-canvas" style="display:block;"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- GANTT SECCIONADA VIEW -->
+<div id="gantt-ops-view" style="display:none;">
+  <div class="gantt-wrap">
+    <!-- Controles compartidos -->
+    <div class="gantt-info">
+      <span><strong id="gantt-ops-count">0</strong> pedidos</span>
+      <div class="fg" style="flex-direction:row;align-items:center;gap:6px;">
+        <label style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;">Cliente</label>
+        <select id="gantt-ops-cli" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;min-width:150px;" onchange="drawGanttOps()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <select id="gantt-ops-sort" style="display:none;" onchange="drawGanttOps()">
+        <option value="correlativo">Por correlativo</option>
+        <option value="cliente">Por cliente (A-Z)</option>
+      </select>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+        <span style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;margin-right:2px;">Período</span>
+        <button class="btn-period" onclick="setPeriodOps(-30,30)">±30 días</button>
+        <button class="btn-period" onclick="setPeriodOps(-60,60)">±60 días</button>
+        <button class="btn-period" onclick="setPeriodOps(0,60)">Próximos 60d</button>
+        <button class="btn-period" onclick="setPeriodOps(0,90)">Próximos 90d</button>
+        <button class="btn-period" onclick="setPeriodOps(-90,0)">Últimos 3m</button>
+        <button class="btn-period" onclick="setPeriodOps(-180,180)">6 meses</button>
+        <button class="btn-reset" onclick="resetGanttOpsDates()">↺ Todo</button>
+      </div>
+      <div class="fg" style="flex-direction:row;align-items:center;gap:6px;">
+        <label style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;">Desde</label>
+        <input type="date" id="gantt-ops-from" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;" onchange="drawGanttOps()">
+      </div>
+      <div class="fg" style="flex-direction:row;align-items:center;gap:6px;">
+        <label style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;">Hasta</label>
+        <input type="date" id="gantt-ops-to" style="border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;" onchange="drawGanttOps()">
+      </div>
+    </div>
+    <div class="sort-bar">
+      <span style="font-size:11px;font-weight:700;color:#64748b;margin-right:4px;">Ordenar:</span>
+      <button id="gantt-ops-sort-btn-corr" class="btn-sort-active" onclick="setGanttOpsSort('correlativo')">Por correlativo</button>
+      <button id="gantt-ops-sort-btn-cli" class="btn-sort" onclick="setGanttOpsSort('cliente')">Por cliente (A-Z)</button>
+    </div>
+    <!-- Leyenda -->
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:8px 12px;background:#f8fafc;border-radius:8px;font-size:11px;margin-bottom:12px;">
+      <span style="font-weight:700;color:#64748b;">Leyenda:</span>
+      <span class="legend-item"><span class="legend-box" style="background:#f59e0b"></span> Pedido → Guía Despacho</span>
+      <span class="legend-item"><span class="legend-box" style="background:#fef08a;border:1px solid #ca8a04"></span> Stacking / ZP</span>
+      <span class="legend-item"><span class="legend-box" style="background:#3b82f6"></span> ETD → ETA (Tránsito)</span>
+      <span class="legend-item"><span class="legend-box" style="background:#94a3b8"></span> Booking pendiente</span>
+      <span class="legend-item"><span style="display:inline-block;width:10px;height:14px;background:#7c3aed;clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);vertical-align:middle;margin-right:4px;"></span> ATA real</span>
+    </div>
+
+    <!-- Sub-Gantt 1: Despachado -->
+    <div style="margin-bottom:20px;">
+      <div id="gantt-ops-title-1" style="font-size:13px;font-weight:700;color:#1e5e3e;padding:8px 12px;background:#f0fdf4;border-left:4px solid #1e5e3e;border-radius:4px;margin-bottom:4px;">📦 Producto despachado — <span id="gantt-ops-n1">0</span> pedidos</div>
+      <div class="gantt-scroll" style="max-height:320px;">
+        <canvas id="gantt-ops-head-1" style="display:block;position:sticky;top:0;z-index:10;"></canvas>
+        <canvas id="gantt-ops-body-1" style="display:block;"></canvas>
+      </div>
+    </div>
+
+    <!-- Sub-Gantt 2: Programado -->
+    <div style="margin-bottom:20px;">
+      <div id="gantt-ops-title-2" style="font-size:13px;font-weight:700;color:#b45309;padding:8px 12px;background:#fffbeb;border-left:4px solid #b45309;border-radius:4px;margin-bottom:4px;">🗓️ Próximo despacho (≤3 semanas) — <span id="gantt-ops-n2">0</span> pedidos</div>
+      <div class="gantt-scroll" style="max-height:320px;">
+        <canvas id="gantt-ops-head-2" style="display:block;position:sticky;top:0;z-index:10;"></canvas>
+        <canvas id="gantt-ops-body-2" style="display:block;"></canvas>
+      </div>
+    </div>
+
+    <!-- Sub-Gantt 3: Sin fecha -->
+    <div style="margin-bottom:20px;">
+      <div id="gantt-ops-title-3" style="font-size:13px;font-weight:700;color:#64748b;padding:8px 12px;background:#f8fafc;border-left:4px solid #94a3b8;border-radius:4px;margin-bottom:4px;">⏳ Entrega pendiente / Booking pendiente — <span id="gantt-ops-n3">0</span> pedidos</div>
+      <div class="gantt-scroll" style="max-height:320px;">
+        <canvas id="gantt-ops-head-3" style="display:block;position:sticky;top:0;z-index:10;"></canvas>
+        <canvas id="gantt-ops-body-3" style="display:block;"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REPORTE CLIENTE VIEW -->
+<div id="report-view">
+  <div class="report-wrap">
+    <div class="report-controls">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <label style="font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;">Cliente</label>
+        <select id="report-cli" style="border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:13px;min-width:220px;" onchange="drawReport()">
+          <option value="">— Selecciona un cliente —</option>
+        </select>
+      </div>
+      <button class="btn-report-pdf" onclick="exportReportPDF()">🖨️ Exportar PDF</button>
+      <button class="btn-report-xlsx" onclick="exportReportExcel()">📊 Exportar Excel</button>
+    </div>
+    <div id="report-output">
+      <div class="report-empty">Selecciona un cliente para generar el reporte de estado de sus despachos.</div>
+    </div>
+  </div>
+</div>
+
+<!-- NOVEDADES VIEW -->
+<div id="novedades-view" style="display:none;">
+  <div style="background:white;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+      <span style="font-weight:700;font-size:14px;color:var(--green);">🔔 Novedades</span>
+      <span style="font-size:12px;color:var(--gray);">Pedidos modificados en la planilla de seguimiento</span>
+      <span id="nov-count" style="background:var(--green-pale);color:var(--green);font-weight:700;padding:2px 10px;border-radius:12px;font-size:12px;margin-left:auto;">0 registros</span>
+    </div>
+    <div style="padding:10px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f8fafc;">
+      <span style="font-size:11px;font-weight:700;color:var(--gray);">Período:</span>
+      <input type="date" id="nov-from" style="border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12px;" onchange="drawNovedades()">
+      <span style="color:var(--gray);">—</span>
+      <input type="date" id="nov-to" style="border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12px;" onchange="drawNovedades()">
+      <button class="btn-period" onclick="setNovPeriod(1)">Hoy</button>
+      <button class="btn-period" onclick="setNovPeriod(7)">Últimos 7 días</button>
+      <button class="btn-period" onclick="setNovPeriod(30)">Últimos 30 días</button>
+    </div>
+    <div id="nov-output" style="overflow-x:auto;min-height:80px;"></div>
+    <div id="nov-setup-msg" style="display:none;padding:28px 24px;text-align:center;">
+      <div style="font-size:32px;margin-bottom:12px;">⚙️</div>
+      <div style="font-weight:700;color:var(--green);font-size:15px;margin-bottom:8px;">Función no activada aún</div>
+      <div style="color:var(--gray);font-size:13px;line-height:1.6;max-width:520px;margin:0 auto;">
+        Para activar el seguimiento automático de modificaciones, instala el Apps Script en tu Google Sheet siguiendo las instrucciones del archivo <strong>COMEX_Tracking_AutoTimestamp.gs</strong> incluido en la carpeta del proyecto.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── KG PARSER: handles es-CL thousands separator (5.880 = 5880) ─────────────
+function parseKg(s) {
+  if (!s || s === 'nan') return NaN;
+  s = String(s).trim();
+  const hasComma = s.includes(','), hasDot = s.includes('.');
+  if (hasDot && !hasComma) {
+    // "5.880" → es-CL thousands → 5880  |  "5.8" → decimal → 5.8
+    const afterDot = s.split('.').pop();
+    return afterDot.length === 3 ? parseFloat(s.replace(/\./g,'')) : parseFloat(s);
+  }
+  if (hasComma && !hasDot) {
+    // "5,880" → en-US thousands → 5880  |  "5,8" → es-CL decimal → 5.8
+    const afterComma = s.split(',').pop();
+    return afterComma.length === 3 ? parseFloat(s.replace(/,/g,'')) : parseFloat(s.replace(',','.'));
+  }
+  if (hasDot && hasComma) {
+    return s.lastIndexOf(',') > s.lastIndexOf('.')
+      ? parseFloat(s.replace(/\./g,'').replace(',','.'))   // es-CL: 5.880,5
+      : parseFloat(s.replace(/,/g,''));                     // en-US: 5,880.5
+  }
+  return parseFloat(s);
+}
+
+// ── CONFIG ──────────────────────────────────────────────────────────────────
+const SECTION_MAP = {
+  'N° Pedido Laudus':1,'Fecha N° Pedido Laudus (ERP)':1,'Item':1,'N° Ref. COMEX':1,
+  'N° Parcial Ref. COMEX':1,'N° PO Cliente':1,'Fecha N° PO Cliente':1,'Cliente':1,
+  'País Destino':1,'Incoterm':1,'Producto':1,'Cantidad solicitada (KG)':1,
+  'RDD (fecha de entrega solicitada)':1,'Cantidad a entregar (KG)':1,
+
+  'Fecha Compromiso Entrega Produccion':2,'Fecha Estimada Fin Prod.':2,
+  'Fecha Real Fin Prod.':2,'Desviación Entrega (días)':2,'Estado Producción':2,
+
+  'N° Guía de Despacho':3,'Fecha Guía de Despacho':3,'Agencia de Aduana':3,
+  'N° Despacho':3,'DUS':3,'HSC':3,'Invoice n°':3,'PL Number':3,'Factura Exportacion':3,
+
+  'Transporte local':4,'PICK UP Date':4,'Lugar Pick Up':4,'Tipo Embarque':4,
+  'Tipo Envio':4,'Tipo Container':4,'Embarcador':4,'Naviera':4,'Nave':4,
+  'N° container':4,'N° Booking':4,'Fecha Booking':4,'STACKING INICIO':4,
+  'STACKING CIERRE':4,'N° Dias cierre STK':4,'POL':4,'POD':4,
+  'N° BL - AWB':4,'Fecha de BL / AWB / CRT':4,'ETD':4,'ATD':4,'Desviación Embarque (días)':4,'Estado Embarque':4,
+
+  'ETA ':5,'ATA':5,'Desviación ETA (días)':5,'Transit Time Real (días)':5,
+  'Fecha recepción cliente':5,
+
+  'Prealerta cliente':6,'Estado Documentación':6,'Observaciones/Alertas':6,
+  'Estado del Pedido':6,
+
+  'Lead Time Total (días)':7,'Cumplimiento OTD':7,'Días Atraso/Adelanto OTD':7,
+  'Año Pedido':7,'Año Embarque':7,'Cantidad Acumulada Parciales (KG)':7,
+  'Saldo Pendiente (KG)':7,'Estado Parcial':7,'Primer ítem del pedido (ayuda cálculo)':7
+};
+
+const SEC_CLASSES = ['','th-pedido','th-prod','th-aduana','th-embarque','th-llegada','th-docs','th-kpi'];
+const SEC_LABELS  = ['','Pedido','Producción','Aduana','Embarque','Llegada','Documentación','KPIs'];
+
+// Status → badge class
+function badgeClass(col, val) {
+  const v = String(val).toLowerCase();
+  if (col === 'Estado del Pedido' || col === 'Estado Embarque') {
+    if (v.includes('entregado') || v.includes('completo')) return 'b-green';
+    if (v.includes('tránsito') || v.includes('transito') || v.includes('despachado') || v.includes('puerto')) return 'b-blue';
+    if (v.includes('producción') || v.includes('produccion') || v.includes('listo') || v.includes('activo')) return 'b-yellow';
+    if (v.includes('pendiente')) return 'b-gray';
+  }
+  if (col === 'Cumplimiento OTD') {
+    if (v === 'a tiempo') return 'b-green';
+    if (v === 'atrasado') return 'b-red';
+    if (v === 'pendiente' || v === 'sin rdd') return 'b-gray';
+  }
+  if (col === 'Estado Producción') {
+    if (v.includes('recepcionado')) return 'b-green';
+    if (v.includes('transito') || v.includes('tránsito') || v.includes('arribado')) return 'b-blue';
+    if (v.includes('bodega') || v.includes('produccion') || v.includes('semana')) return 'b-yellow';
+    return 'b-gray';
+  }
+  if (col === 'Estado Documentación') {
+    return v === 'completa' ? 'b-green' : 'b-yellow';
+  }
+  if (col === 'Estado Parcial') {
+    if (v === 'completo') return 'b-green';
+    if (v.includes('parcial')) return 'b-yellow';
+    if (v.includes('sobre')) return 'b-red';
+    return 'b-gray';
+  }
+  return null;
+}
+
+const BADGE_COLS = new Set(['Estado del Pedido','Estado Producción','Estado Embarque',
+  'Estado Documentación','Cumplimiento OTD','Estado Parcial','Tipo Embarque']);
+
+const DATE_COLS = new Set(['Fecha N° Pedido Laudus (ERP)','Fecha N° PO Cliente',
+  'RDD (fecha de entrega solicitada)','Fecha Compromiso Entrega Produccion',
+  'Fecha Estimada Fin Prod.','Fecha Real Fin Prod.','Fecha Guía de Despacho',
+  'PICK UP Date','Fecha Booking','STACKING INICIO','STACKING CIERRE',
+  'ETD','ATD','ETA ','ATA','Fecha recepción cliente']);
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+let rows = [], headers = [], visibleCols = new Set();
+let sortCol = null, sortAsc = true;
+let historialRows = null; // null = no cargado aún
+
+// ── GOOGLE SHEETS ─────────────────────────────────────────────────────────────
+const SHEETS_CSV_URL   = 'https://docs.google.com/spreadsheets/d/1yLFAKr65LGvQWmeiaErGvoC3i4rTM6vWkjtcX3gNW6l/export?format=csv&gid=897716931';
+const HISTORIAL_CSV_URL = 'https://docs.google.com/spreadsheets/d/1yLFAKr65LGvQWmeiaErGvoC3i4rTM6vWkjtcX3gNW6l/export?format=csv&sheet=Historial';
+
+async function loadFromSheets(manual = false) {
+  const btn = document.getElementById('btn-refresh');
+  if (btn) btn.disabled = true;
+
+  // Show loading state only on first load (upload-zone visible)
+  const uploadZone = document.getElementById('upload-zone');
+  if (uploadZone.style.display !== 'none') {
+    document.getElementById('load-icon').textContent = '⏳';
+    document.getElementById('load-title').textContent = 'Cargando datos…';
+    document.getElementById('load-msg').textContent = 'Conectando con Google Sheets';
+  }
+
+  try {
+    const resp = await fetch(SHEETS_CSV_URL);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+
+    // Parse CSV with SheetJS — row 0 = section headers, row 1 = col headers
+    const wb  = XLSX.read(text, { type: 'string', cellDates: false });
+    const ws  = wb.Sheets[wb.SheetNames[0]];
+    const raw = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false, range: 1 });
+
+    processData(raw, 'Google Sheets');
+    resetHistorial(); // forzar recarga del historial en próxima visita a Novedades
+    uploadZone.style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+  } catch (err) {
+    console.error(err);
+    document.getElementById('load-icon').textContent = '⚠️';
+    document.getElementById('load-title').textContent = 'No se pudo cargar';
+    document.getElementById('load-msg').innerHTML =
+      'Asegúrate de que la planilla sea pública (<em>Compartir → Cualquier persona con el link puede ver</em>) y recarga la página.';
+    uploadZone.style.display = 'flex';
+    document.getElementById('dashboard').style.display = 'none';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// Auto-load on page open
+// ── USUARIOS ──────────────────────────────────────────────────────────────────
+// usuario: RUT sin puntos ni guión | clave: Plantae + iniciales nombre+apellido
+const USERS = {
+  '160966424': { pw: 'PlantaeJA',  name: 'Juan Albarran' },
+  '142360845': { pw: 'PlantaeJA',  name: 'Jesus Araya' },
+  '169922047': { pw: 'PlantaeDA',  name: 'Daniela Fernandez' },
+  '138321681': { pw: 'PlantaeJG',  name: 'Jose Gonzalez' },
+  '191133498': { pw: 'PlantaeDG',  name: 'Diego Gonzalez' },
+  '12183572k': { pw: 'PlantaeHJ',  name: 'Hector Jaque' },
+  '156447692': { pw: 'PlantaeHK',  name: 'Hans Konsens' },
+  '174031967': { pw: 'PlantaeFK',  name: 'Fernando Kuhlmann' },
+  '143898040': { pw: 'PlantaeRL',  name: 'Ricardo Luengo' },
+  '90355031':  { pw: 'PlantaeKM',  name: 'Karinna Mellado' },
+  '123599713': { pw: 'PlantaeGM',  name: 'Gladys Muñoz' },
+  '131447116': { pw: 'PlantaeCM',  name: 'Carla Muñoz' },
+  '157704052': { pw: 'PlantaeRN',  name: 'Rosa Navarro' },
+  '201171393': { pw: 'PlantaeJQ',  name: 'Juan Quezada' },
+  '111855080': { pw: 'PlantaeES',  name: 'Esteban Saavedra' },
+  '160982896': { pw: 'PlantaeCR',  name: 'Cristian Rosselot' },
+};
+
+// ── LOG DE ACCESOS (Google Apps Script) ───────────────────────────────────────
+// Reemplaza esta URL con la de tu Apps Script desplegado
+const LOG_URL = 'https://script.google.com/macros/s/AKfycbziBQMBHiflVT7lU-uL-0t1ufidOmNyCdKdjextM3BElM8_Qvwq5Vpi9VyACgvO4RQp/exec';
+
+function logAccess(user, name) {
+  if (!LOG_URL || LOG_URL.startsWith('TU_')) return;
+  // no-cors evita el preflight de CORS que bloquea Apps Script
+  fetch(LOG_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ user, name })
+  }).catch(() => {}); // silencioso — no interrumpe si falla
+}
+
+function doLogin() {
+  const u = document.getElementById('l-user').value.trim().toLowerCase();
+  const p = document.getElementById('l-pass').value;
+  const user = USERS[u];
+  if (user && user.pw === p) {
+    sessionStorage.setItem('authUser', u);
+    sessionStorage.setItem('authName', user.name);
+    logAccess(u, user.name);
+    document.getElementById('login-screen').style.display = 'none';
+    loadFromSheets();
+  } else {
+    document.getElementById('l-err').textContent = 'Usuario o contraseña incorrectos.';
+    document.getElementById('l-pass').value = '';
+    document.getElementById('l-pass').focus();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const u = sessionStorage.getItem('authUser');
+  if (u && USERS[u]) {
+    // Already authenticated this session
+    document.getElementById('login-screen').style.display = 'none';
+    loadFromSheets();
+  }
+  // else: login screen stays visible, waiting for login
+});
+
+function processData(raw, filename) {
+  headers = Object.keys(raw[0] || {}).filter(h => h && !h.startsWith('__EMPTY'));
+  rows = raw
+    .filter(r => headers.some(h => r[h] && String(r[h]).trim() && r[h] !== '#REF!' && r[h] !== '#VALUE!'))
+    .map(r => {
+      const o = {};
+      headers.forEach(h => {
+        const v = r[h];
+        if (v instanceof Date) {
+          // Store as YYYY-MM-DD to avoid timezone/parsing issues
+          o[h] = v.getFullYear() + '-' +
+                 String(v.getMonth()+1).padStart(2,'0') + '-' +
+                 String(v.getDate()).padStart(2,'0');
+        } else {
+          o[h] = String(v ?? '').trim();
+        }
+      });
+      return o;
+    });
+
+  // Default visible cols (hide some noisy ones)
+  const defaultHide = new Set(['Primer ítem del pedido (ayuda cálculo)','Año Pedido','Año Embarque',
+    'N° Dias cierre STK','Cantidad Acumulada Parciales (KG)']);
+  visibleCols = new Set(headers.filter(h => !defaultHide.has(h)));
+
+  buildFilters();
+  buildStats();
+  buildColPills();
+  // Populate Gantt client dropdowns (main + seccionada)
+  const cliSel = document.getElementById('gantt-cli');
+  const cliList = [...new Set(rows.map(r=>r['Cliente']).filter(Boolean))].sort();
+  const cliOpts = '<option value="">Todos</option>' + cliList.map(c=>`<option>${esc(c)}</option>`).join('');
+  cliSel.innerHTML = cliOpts;
+  document.getElementById('gantt-ops-cli').innerHTML = cliOpts;
+  const rptOpts = '<option value="">— Selecciona un cliente —</option>' + cliList.map(c=>`<option>${esc(c)}</option>`).join('');
+  document.getElementById('report-cli').innerHTML = rptOpts;
+  render();
+  // Redraw any Gantt tab that is currently visible (fixes blank canvas after async data load)
+  if (document.getElementById('gantt-view').style.display !== 'none') drawGantt();
+  if (document.getElementById('gantt-ops-view').style.display !== 'none') drawGanttOps();
+
+  const d = new Date();
+  document.getElementById('loaded-info').textContent =
+    `${rows.length} registros · Actualizado ${d.toLocaleDateString('es-CL')} ${d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}`;
+}
+
+// ── STATS ─────────────────────────────────────────────────────────────────────
+function buildStats() {
+  const total    = rows.length;
+  const enTransito = rows.filter(r => ['En Tránsito (Aéreo)','En Tránsito (Marítimo)'].includes(r['Estado del Pedido'])).length;
+  const enProd   = rows.filter(r => r['Estado del Pedido'] === 'En Producción').length;
+  const entregado= rows.filter(r => r['Estado del Pedido'] === 'Entregado').length;
+  const otdOk    = rows.filter(r => r['Cumplimiento OTD'] === 'A tiempo').length;
+  const otdBase  = rows.filter(r => ['A tiempo','Atrasado'].includes(r['Cumplimiento OTD'])).length;
+  const otdPct   = otdBase ? Math.round(otdOk/otdBase*100) : 0;
+  const atrasados= rows.filter(r => r['Cumplimiento OTD'] === 'Atrasado').length;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="lbl">Total Pedidos</div><div class="val">${total}</div></div>
+    <div class="stat blue"><div class="lbl">En Tránsito</div><div class="val">${enTransito}</div></div>
+    <div class="stat yellow"><div class="lbl">En Producción</div><div class="val">${enProd}</div></div>
+    <div class="stat gray"><div class="lbl">Entregados</div><div class="val">${entregado}</div></div>
+    <div class="stat ${otdPct>=80?'':'red'}"><div class="lbl">OTD</div><div class="val">${otdPct}%</div><div class="sub">${otdOk} de ${otdBase} pedidos</div></div>
+    <div class="stat red"><div class="lbl">Atrasados</div><div class="val">${atrasados}</div></div>
+  `;
+}
+
+// ── FILTERS ───────────────────────────────────────────────────────────────────
+function buildFilters() {
+  fillSelect('f-ep',  uniq('Estado del Pedido'));
+  fillSelect('f-ee',  uniq('Estado Embarque'));
+  fillSelect('f-otd', uniq('Cumplimiento OTD'));
+  fillSelect('f-pais',uniq('País Destino'));
+  fillSelect('f-cli', uniq('Cliente'));
+  fillSelect('f-te',  uniq('Tipo Embarque'));
+}
+function uniq(col) { return [...new Set(rows.map(r=>r[col]).filter(Boolean))].sort(); }
+function fillSelect(id, vals) {
+  const s = document.getElementById(id);
+  s.innerHTML = '<option value="">Todos</option>' + vals.map(v=>`<option>${esc(v)}</option>`).join('');
+}
+function resetFilters() {
+  ['f-q','f-ep','f-ee','f-otd','f-pais','f-cli','f-te'].forEach(id=>{
+    const el = document.getElementById(id);
+    el.tagName==='INPUT' ? el.value='' : el.value='';
+  });
+  render();
+}
+
+// ── COLUMN PILLS ──────────────────────────────────────────────────────────────
+function buildColPills() {
+  const wrap = document.getElementById('col-pills');
+  wrap.innerHTML = headers.map(h => `
+    <span class="col-pill ${visibleCols.has(h)?'on':''}" onclick="toggleCol(this,'${h.replace(/'/g,"\\'")}')">
+      ${esc(h)}
+    </span>`).join('');
+}
+function toggleCol(el, col) {
+  if (visibleCols.has(col)) { visibleCols.delete(col); el.classList.remove('on'); }
+  else { visibleCols.add(col); el.classList.add('on'); }
+  render();
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function render() {
+  const q   = document.getElementById('f-q').value.toLowerCase();
+  const ep  = document.getElementById('f-ep').value;
+  const ee  = document.getElementById('f-ee').value;
+  const otd = document.getElementById('f-otd').value;
+  const pais= document.getElementById('f-pais').value;
+  const cli = document.getElementById('f-cli').value;
+  const te  = document.getElementById('f-te').value;
+
+  let filtered = rows.filter(r => {
+    if (ep   && r['Estado del Pedido']  !== ep)   return false;
+    if (ee   && r['Estado Embarque']    !== ee)    return false;
+    if (otd  && r['Cumplimiento OTD']   !== otd)   return false;
+    if (pais && r['País Destino']       !== pais)  return false;
+    if (cli  && r['Cliente']            !== cli)   return false;
+    if (te   && r['Tipo Embarque']      !== te)    return false;
+    if (q) { const s = Object.values(r).join(' ').toLowerCase(); if (!s.includes(q)) return false; }
+    return true;
+  });
+
+  if (sortCol !== null) {
+    const key = visHdrs()[sortCol];
+    filtered.sort((a,b) => sortAsc ? (a[key]||'').localeCompare(b[key]||'') : (b[key]||'').localeCompare(a[key]||''));
+  }
+
+  const vh = visHdrs();
+  // Header
+  document.getElementById('thead').innerHTML = '<tr>' + vh.map((h,i) => {
+    const sec = SEC_CLASSES[SECTION_MAP[h]||0] || '';
+    const si = sortCol===i ? (sortAsc?'▲':'▼') : '⇅';
+    return `<th class="${sec}" onclick="sortBy(${i})">${esc(h)}<span class="si">${si}</span></th>`;
+  }).join('') + '</tr>';
+
+  // Body
+  const tbody = document.getElementById('tbody');
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="${vh.length}" class="empty-state">Sin resultados con los filtros aplicados.</td></tr>`;
+  } else {
+    tbody.innerHTML = filtered.map(r =>
+      '<tr>' + vh.map(h => `<td title="${esc(r[h])}">${fmtCell(h,r[h])}</td>`).join('') + '</tr>'
+    ).join('');
+  }
+
+  document.getElementById('count').textContent =
+    filtered.length === rows.length ? `${rows.length} registros` : `${filtered.length} / ${rows.length}`;
+}
+
+function visHdrs() { return headers.filter(h => visibleCols.has(h)); }
+
+function sortBy(i) {
+  if (sortCol===i) sortAsc=!sortAsc; else { sortCol=i; sortAsc=true; }
+  render();
+}
+
+function fmtCell(col, val) {
+  if (!val || val==='' || val==='nan' || val==='#REF!' || val==='#VALUE!') return '<span style="color:#d1d5db">—</span>';
+  if (BADGE_COLS.has(col)) {
+    const cls = badgeClass(col,val) || 'b-gray';
+    return `<span class="badge ${cls}">${esc(val)}</span>`;
+  }
+  if (DATE_COLS.has(col)) {
+    const d = parseD(val);
+    if (d) return d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'});
+  }
+  return esc(val);
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── TABS ──────────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',
+    (i===0&&tab==='table')||(i===1&&tab==='gantt')||(i===2&&tab==='gantt-ops')||(i===3&&tab==='report')||(i===4&&tab==='novedades')));
+  document.getElementById('table-view').style.display      = tab==='table'      ? 'block' : 'none';
+  document.getElementById('gantt-view').style.display      = tab==='gantt'      ? 'block' : 'none';
+  document.getElementById('gantt-ops-view').style.display  = tab==='gantt-ops'  ? 'block' : 'none';
+  document.getElementById('report-view').style.display     = tab==='report'     ? 'block' : 'none';
+  document.getElementById('novedades-view').style.display  = tab==='novedades'  ? 'block' : 'none';
+  if (tab==='gantt')      drawGantt();
+  if (tab==='gantt-ops')  drawGanttOps();
+  if (tab==='report')     drawReport();
+  if (tab==='novedades')  drawNovedades();
+}
+
+// ── GANTT ─────────────────────────────────────────────────────────────────────
+const DAY_MS  = 86400000;
+const DAY_W   = 10;   // px per day
+const ROW_H   = 38;   // px per row
+const LABEL_W = 220;  // px for label column
+const KG_W    = 65;   // px for KG column
+const SHIP_W  = 54;   // px for transport icon + country flag
+const HEAD_H  = 52;   // px for date header
+
+function parseD(str) {
+  if (!str || str.trim()==='' || str==='nan') return null;
+  const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return new Date(+iso[1], +iso[2]-1, +iso[3]);
+  const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (dmy) { const yr = +dmy[3] < 100 ? 2000 + +dmy[3] : +dmy[3]; return new Date(yr, +dmy[2]-1, +dmy[1]); }
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// Country → short code (flag emoji no renderiza en canvas de Windows)
+function countryFlag(country) {
+  if (!country) return '';
+  const c = country.toLowerCase().trim();
+  const map = [
+    [['usa','estados unidos','united states'], 'USA'],
+    [['corea del sur','korea','corea'],         'KOR'],
+    [['alemania','germany'],                    'DEU'],
+    [['chile'],                                 'CHL'],
+    [['brasil','brazil'],                       'BRA'],
+    [['argentina'],                             'ARG'],
+    [['méxico','mexico'],                       'MEX'],
+    [['perú','peru'],                           'PER'],
+    [['colombia'],                              'COL'],
+    [['españa','spain'],                        'ESP'],
+    [['china'],                                 'CHN'],
+    [['japón','japon','japan'],                 'JPN'],
+    [['australia'],                             'AUS'],
+    [['nueva zelanda','nueva zelandia'],        'NZL'],
+    [['reino unido','gran bretaña'],            'GBR'],
+    [['francia','france'],                      'FRA'],
+    [['italia','italy'],                        'ITA'],
+    [['canadá','canada'],                       'CAN'],
+    [['india'],                                 'IND'],
+    [['tailandia','thailand'],                  'THA'],
+    [['vietnam'],                               'VNM'],
+    [['indonesia'],                             'IDN'],
+    [['singapur','singapore'],                  'SGP'],
+    [['polonia','poland'],                      'POL'],
+    [['países bajos','netherlands','holanda'],  'NLD'],
+    [['bélgica','belgium'],                     'BEL'],
+    [['suecia','sweden'],                       'SWE'],
+    [['dinamarca','denmark'],                   'DNK'],
+    [['noruega','norway'],                      'NOR'],
+    [['suiza','switzerland'],                   'CHE'],
+    [['austria'],                               'AUT'],
+    [['turquía','turkey'],                      'TUR'],
+    [['israel'],                                'ISR'],
+    [['emiratos','uae'],                        'UAE'],
+    [['sudáfrica','south africa'],              'ZAF'],
+  ];
+  for (const [keys, code] of map) {
+    if (keys.some(k => c.includes(k))) return code;
+  }
+  // fallback: first 3 chars of country name uppercased
+  return country.trim().substring(0, 3).toUpperCase();
+}
+
+// Tooltip setup (called once per canvas)
+function setupGanttTooltip(canvas) {
+  if (canvas._tipSetup) return;
+  canvas._tipSetup = true;
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    // Row info hits take priority over bar hits
+    const hits = canvas._hits || [];
+    const hit = hits.find(h => h.isRowInfo && mx >= h.x1 && mx <= h.x2 && my >= h.y1 && my <= h.y2)
+             || hits.find(h => !h.isRowInfo && mx >= h.x1 && mx <= h.x2 && my >= h.y1 && my <= h.y2);
+    canvas.style.cursor = hit ? (hit.isRowInfo ? 'pointer' : 'default') : 'default';
+    const tip = document.getElementById('gantt-tooltip');
+    if (hit && hit.isRowInfo) {
+      const r = hit.r;
+      const fmtTipDate = key => {
+        const raw = (r[key]||'').trim();
+        if (!raw || raw==='nan') return '——';
+        const d = parseD(raw);
+        return d ? d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}) : raw;
+      };
+      const fld = (key, label) => {
+        const v = (r[key]||'').trim().replace(/^nan$/i,'');
+        const display = v || '——';
+        const color = v ? '#f1f5f9' : '#475569';
+        return `<div style="display:flex;gap:8px;line-height:1.55"><span style="color:#94a3b8;min-width:76px;flex-shrink:0;font-size:10px">${label}</span><span style="font-weight:${v?'600':'400'};font-size:11px;color:${color}">${display}</span></div>`;
+      };
+      const fldDate = (key, label) => {
+        const formatted = fmtTipDate(key);
+        const hasVal = formatted !== '——';
+        return `<div style="display:flex;gap:8px;line-height:1.55"><span style="color:#94a3b8;min-width:76px;flex-shrink:0;font-size:10px">${label}</span><span style="font-weight:${hasVal?'600':'400'};font-size:11px;color:${hasVal?'#f1f5f9':'#475569'}">${formatted}</span></div>`;
+      };
+      tip.innerHTML = `
+        <div style="font-weight:700;color:#a7f3d0;font-size:12px;margin-bottom:5px;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,0.15)">${r['N° Ref. COMEX']||''} · ${r['Cliente']||''}</div>
+        ${fld('N° PO Cliente','OC Cliente')}
+        ${fld('Tipo Embarque','Embarque')}
+        ${fld('Tipo Container','LCL/FCL')}
+        ${fld('Incoterm','Incoterm')}
+        ${fld('Naviera','Naviera')}
+        ${fld('Nave','Nave')}
+        ${fld('N° container','Container')}
+        ${fld('N° Booking','Booking')}
+        ${fld('POL','POL')}
+        ${fld('POD','POD')}
+        ${fld('N° BL - AWB','BL / AWB')}
+        ${fldDate('Fecha de BL / AWB / CRT','Fecha BL')}
+        ${fld('Estado Embarque','Estado emb.')}
+      `;
+      tip.style.width = '300px';
+      tip.style.maxWidth = '300px';
+      tip.style.display = 'block';
+      { const tw=tip.offsetWidth||310,th=tip.offsetHeight||290;
+        let tx=e.clientX+16,ty=e.clientY-10;
+        if(tx+tw>window.innerWidth-8) tx=e.clientX-tw-10;
+        tx=Math.max(8,tx);
+        if(ty+th>window.innerHeight-8) ty=window.innerHeight-th-8;
+        ty=Math.max(8,ty);
+        tip.style.left=tx+'px'; tip.style.top=ty+'px'; }
+    } else if (hit) {
+      const fmt = d => d ? d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}) : '?';
+      tip.innerHTML = `<span style="color:#94a3b8;font-size:10px">${hit.label||''}</span><br><strong>${fmt(hit.start)}</strong>${hit.end ? ' → <strong>'+fmt(hit.end)+'</strong>' : ''}`;
+      tip.style.maxWidth = '220px';
+      tip.style.display = 'block';
+      { const tw=tip.offsetWidth||220,th=tip.offsetHeight||50;
+        let tx=e.clientX+14,ty=e.clientY-10;
+        if(tx+tw>window.innerWidth-8) tx=e.clientX-tw-10;
+        tx=Math.max(8,tx);
+        if(ty+th>window.innerHeight-8) ty=window.innerHeight-th-8;
+        ty=Math.max(8,ty);
+        tip.style.left=tx+'px'; tip.style.top=ty+'px'; }
+    } else {
+      tip.style.display = 'none';
+    }
+  });
+  canvas.addEventListener('mouseleave', () => {
+    document.getElementById('gantt-tooltip').style.display = 'none';
+  });
+}
+
+function dayOff(date, origin) {
+  return Math.round((date.getTime() - origin.getTime()) / DAY_MS);
+}
+
+function drawGantt() {
+  const canvas = document.getElementById('gantt-canvas');
+  const ctx    = canvas.getContext('2d');
+
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  // Client filter
+  const cliFilter = document.getElementById('gantt-cli').value;
+
+  // Gather ALL rows (no date filter)
+  let ganttRows = rows.map(r => {
+    const b1s  = parseD(r['Fecha N° Pedido Laudus (ERP)']);
+    const gdDate = parseD(r['Fecha Guía de Despacho']);  // real GD (needed for stacking bar)
+    // #3: fallback to Fecha Compromiso Entrega Produccion if no Guía de Despacho
+    const b1e  = gdDate
+             || parseD(r['Fecha Compromiso Entrega Produccion'])
+             || parseD(r['ETD']);
+    const b2s  = parseD(r['ETD']);
+    const b2e  = parseD(r['ETA ']);
+    // Stacking/ZP: prefer sheet columns, fall back to GD→ETD
+    const stackSSheet = parseD(r['STACKING INICIO']);
+    const stackESheet = parseD(r['STACKING CIERRE']);
+    const stackS = stackSSheet || (gdDate && b2s ? gdDate : null);
+    const stackE = stackESheet || (gdDate && b2s ? b2s    : null);
+    // #4: booking pendiente flag
+    const bookingPendiente = b1s && !b2s;
+    return { r, b1s, b1e, b2s, b2e, stackS, stackE, bookingPendiente };
+  }).filter(({ b1s, b2s }) => b1s || b2s);
+
+  // Apply client filter
+  if (cliFilter) ganttRows = ganttRows.filter(({ r }) => r['Cliente'] === cliFilter);
+
+  // Apply "solo carga activa" filter
+  if (document.getElementById('gantt-activos').checked) {
+    ganttRows = ganttRows.filter(({ r }) =>
+      r['Estado Producción'] !== 'Producto recepcionado por cliente' &&
+      r['Estado del Pedido'] !== 'Entregado'
+    );
+  }
+
+  // Dynamic date range from data — sanity-clamp to ±2 years to avoid oversized canvas
+  const sanMinG = new Date(today.getTime() - 730 * DAY_MS);
+  const sanMaxG = new Date(today.getTime() + 730 * DAY_MS);
+  const allDates = ganttRows.flatMap(({ b1s, b1e, b2s, b2e, stackS, stackE }) =>
+    [b1s, b1e, b2s, b2e, stackS, stackE].filter(d => d && d >= sanMinG && d <= sanMaxG)
+  );
+  allDates.push(today);
+  const dataMin = new Date(Math.min(...allDates.map(d => d.getTime())));
+  const dataMax = new Date(Math.max(...allDates.map(d => d.getTime())));
+  dataMin.setDate(dataMin.getDate() - 7);
+  dataMax.setDate(dataMax.getDate() + 7);
+
+  // Respect date pickers (populate them on first call)
+  const fromEl = document.getElementById('gantt-from');
+  const toEl   = document.getElementById('gantt-to');
+  const toISO  = d => d.toISOString().split('T')[0];
+  if (!fromEl.value) fromEl.value = toISO(dataMin);
+  if (!toEl.value)   toEl.value   = toISO(dataMax);
+
+  const minDate = parseD(fromEl.value) || dataMin;
+  const maxDate = parseD(toEl.value)   || dataMax;
+
+  const TOTAL_DAYS = Math.round((maxDate - minDate) / DAY_MS) + 1;
+  const CHART_W    = TOTAL_DAYS * DAY_W;
+  const CHART_X    = LABEL_W + KG_W + SHIP_W;  // chart starts after label + KG + transport columns
+
+  const refNum = r => parseInt((r['N° Ref. COMEX'] || '').replace(/\D/g, '')) || 999999;
+  const sortMode = document.getElementById('gantt-sort')?.value || 'correlativo';
+  if (sortMode === 'cliente') {
+    ganttRows.sort((a, b) => {
+      const ca = (a.r['Cliente']||'').toLowerCase();
+      const cb = (b.r['Cliente']||'').toLowerCase();
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      return refNum(a.r) - refNum(b.r);
+    });
+    const withH = [];
+    let lastCli = null;
+    for (const row of ganttRows) {
+      const cli = row.r['Cliente'] || '(Sin cliente)';
+      if (cli !== lastCli) { withH.push({ isClientHeader: true, clientName: cli }); lastCli = cli; }
+      withH.push(row);
+    }
+    ganttRows = withH;
+  } else {
+    ganttRows.sort((a, b) => refNum(a.r) - refNum(b.r));
+  }
+
+  const CLI_H = 20;
+  document.getElementById('gantt-count').textContent = ganttRows.filter(x => !x.isClientHeader).length;
+
+  let _cumY = 0;
+  ganttRows.forEach(item => { item._y = _cumY; _cumY += item.isClientHeader ? CLI_H : ROW_H; });
+  const bodyH  = _cumY + 10;
+  const totalW = LABEL_W + KG_W + SHIP_W + CHART_W + 1;
+  const dpr    = window.devicePixelRatio || 1;
+
+  // ── Header canvas ──
+  const hCanvas = document.getElementById('gantt-head-canvas');
+  const hCtx    = hCanvas.getContext('2d');
+  hCanvas.width        = totalW * dpr;
+  hCanvas.height       = HEAD_H * dpr;
+  hCanvas.style.width  = totalW + 'px';
+  hCanvas.style.height = HEAD_H + 'px';
+  hCtx.scale(dpr, dpr);
+  hCtx.clearRect(0, 0, totalW, HEAD_H);
+
+  // ── Body canvas ──
+  canvas.width        = totalW * dpr;
+  canvas.height       = bodyH  * dpr;
+  canvas.style.width  = totalW + 'px';
+  canvas.style.height = bodyH  + 'px';
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, totalW, bodyH);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, totalW, bodyH);
+  const ganttHits = [];
+
+  // Helper: date → X pixel
+  function dateX(date) {
+    return CHART_X + dayOff(date, minDate) * DAY_W + DAY_W / 2;
+  }
+
+  // ── Day columns: weekend tint only (grid lines drawn after row bgs) ──
+  for (let d = 0; d < TOTAL_DAYS; d++) {
+    const date      = new Date(minDate.getTime() + d * DAY_MS);
+    const x         = CHART_X + d * DAY_W;
+    const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+    if (isWeekend) {
+      ctx.fillStyle = '#f5f7fa';
+      ctx.fillRect(x, 0, DAY_W, bodyH);
+    }
+  }
+
+  // ── TODAY line — stored for later (drawn on top of bars) ──
+  const todayX = (today >= minDate && today <= maxDate) ? dateX(today) : null;
+
+  // ── Header (drawn on hCtx — sticky canvas) ──
+  hCtx.fillStyle = '#1e5e3e';
+  hCtx.fillRect(0, 0, LABEL_W, HEAD_H);
+  hCtx.fillStyle = '#2d5a6e';
+  hCtx.fillRect(LABEL_W, 0, KG_W, HEAD_H);
+  hCtx.fillStyle = '#fff';
+  hCtx.font = '700 10px -apple-system, sans-serif';
+  hCtx.textAlign = 'center';
+  hCtx.fillText('KG', LABEL_W + KG_W/2, HEAD_H/2 + 4);
+  // Transport icon column header
+  hCtx.fillStyle = '#3d6b7a';
+  hCtx.fillRect(LABEL_W + KG_W, 0, SHIP_W, HEAD_H);
+  hCtx.fillStyle = '#fff';
+  hCtx.font = '12px sans-serif';
+  hCtx.fillText('🚢', LABEL_W + KG_W + 7, HEAD_H/2 + 6);
+  hCtx.font = '10px sans-serif';
+  hCtx.fillText('🌍', LABEL_W + KG_W + 30, HEAD_H/2 + 5);
+  hCtx.textAlign = 'left';
+  hCtx.fillStyle = '#334155';
+  hCtx.fillRect(CHART_X, 0, CHART_W, HEAD_H);
+
+  let prevMonth = null;
+  for (let d = 0; d < TOTAL_DAYS; d++) {
+    const date    = new Date(minDate.getTime() + d * DAY_MS);
+    const x       = CHART_X + d * DAY_W;
+    const isToday = dayOff(date, today) === 0;
+    const isMonthStart = date.getDate() === 1;
+    const isMonday     = date.getDay() === 1;
+    const mo = date.toLocaleDateString('es-CL', {month:'short', year:'2-digit'});
+
+    // Month label + separator
+    if (mo !== prevMonth) {
+      hCtx.fillStyle = 'rgba(255,255,255,0.3)';
+      hCtx.fillRect(x, 0, 1.5, HEAD_H);
+      hCtx.fillStyle = '#fff';
+      hCtx.font = '700 10px -apple-system, sans-serif';
+      hCtx.fillText(mo.toUpperCase(), x + 4, 14);
+      prevMonth = mo;
+    } else if (isMonday) {
+      // Week tick in header
+      hCtx.fillStyle = 'rgba(255,255,255,0.15)';
+      hCtx.fillRect(x, HEAD_H - 8, 1, 8);
+    }
+
+    // Day numbers: every Monday + today
+    if (isMonday || isToday) {
+      hCtx.fillStyle = isToday ? '#ef4444' : 'rgba(255,255,255,0.7)';
+      hCtx.font = (isToday ? '700 ' : '') + '9px -apple-system, sans-serif';
+      hCtx.textAlign = 'center';
+      hCtx.fillText(date.getDate(), x + DAY_W/2, 28);
+      hCtx.textAlign = 'left';
+    }
+
+    // Weekday initial: every day  L M Mi J V S D
+    const DAY_INI = ['D','L','M','Mi','J','V','S'];
+    const ini = DAY_INI[date.getDay()];
+    const isWeekendH = date.getDay() === 0 || date.getDay() === 6;
+    hCtx.textAlign = 'center';
+    hCtx.fillStyle = isToday ? '#ef4444' : (isWeekendH ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.55)');
+    hCtx.font = (isToday ? '700 ' : '') + '7px -apple-system, sans-serif';
+    hCtx.fillText(ini, x + DAY_W/2, HEAD_H - 5);
+    hCtx.textAlign = 'left';
+  }
+
+  // Label + KG header text
+  hCtx.fillStyle = '#fff';
+  hCtx.font = '700 11px -apple-system, sans-serif';
+  hCtx.fillText('N° COMEX / LAUDUS', 10, 16);
+  hCtx.fillStyle = 'rgba(255,255,255,0.7)';
+  hCtx.font = '9px -apple-system, sans-serif';
+  hCtx.fillText('Cliente', 10, 30);
+  hCtx.fillText('Producto', 10, 42);
+  hCtx.strokeStyle = 'rgba(255,255,255,0.2)'; hCtx.lineWidth = 1;
+  hCtx.beginPath(); hCtx.moveTo(LABEL_W, 0); hCtx.lineTo(LABEL_W, HEAD_H); hCtx.stroke();
+  hCtx.beginPath(); hCtx.moveTo(LABEL_W + KG_W, 0); hCtx.lineTo(LABEL_W + KG_W, HEAD_H); hCtx.stroke();
+  hCtx.beginPath(); hCtx.moveTo(CHART_X, 0); hCtx.lineTo(CHART_X, HEAD_H); hCtx.stroke();
+
+  // HOY marker in header
+  if (todayX !== null) {
+    hCtx.fillStyle = '#ef4444';
+    hCtx.font = '700 9px -apple-system, sans-serif';
+    hCtx.textAlign = 'center';
+    hCtx.fillText('HOY', todayX, HEAD_H - 5);
+    hCtx.beginPath();
+    hCtx.moveTo(todayX - 5, HEAD_H);
+    hCtx.lineTo(todayX + 5, HEAD_H);
+    hCtx.lineTo(todayX, HEAD_H - 7);
+    hCtx.closePath();
+    hCtx.fill();
+    hCtx.textAlign = 'left';
+    // Bottom border line in header
+    hCtx.strokeStyle = '#ef4444'; hCtx.lineWidth = 2;
+    hCtx.beginPath(); hCtx.moveTo(todayX, 0); hCtx.lineTo(todayX, HEAD_H); hCtx.stroke();
+  }
+
+  // ── Rows ──
+  let _altRow = 0;
+  ganttRows.forEach((item, idx) => {
+    if (item.isClientHeader) {
+      const y = item._y;
+      ctx.fillStyle = '#e8f5ed';
+      ctx.fillRect(0, y, totalW, CLI_H);
+      ctx.strokeStyle = '#86efac'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, y+CLI_H); ctx.lineTo(totalW, y+CLI_H); ctx.stroke();
+      ctx.fillStyle = '#1e5e3e';
+      ctx.font = '700 10px -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(item.clientName.toUpperCase(), 8, y + 14);
+      return;
+    }
+    const { r, b1s, b1e, b2s, b2e, stackS, stackE, bookingPendiente } = item;
+    const y    = item._y;
+    const midY = y + ROW_H/2;
+
+    // Row bg
+    ctx.fillStyle = _altRow % 2 === 0 ? '#fff' : '#fafafa';
+    ctx.fillRect(0, y, totalW, ROW_H);
+    _altRow++;
+
+    // Row separator
+    ctx.strokeStyle = '#f1f5f9';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y+ROW_H); ctx.lineTo(totalW, y+ROW_H); ctx.stroke();
+
+    // ── KG column ──
+    const kg = r['Cantidad a entregar (KG)'];
+    if (kg && kg !== '' && kg !== 'nan') {
+      const kgNum = parseKg(kg);
+      const kgStr = isNaN(kgNum) ? kg : kgNum.toLocaleString('es-CL');
+      ctx.fillStyle = '#1e5e3e';
+      ctx.font = '700 10px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(kgStr, LABEL_W + KG_W/2, midY + 4);
+      ctx.textAlign = 'left';
+    }
+    // KG column row borders (light)
+    ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = .5;
+    ctx.beginPath(); ctx.moveTo(LABEL_W, y); ctx.lineTo(LABEL_W, y+ROW_H); ctx.stroke();
+
+    // ── Transport icon + country flag column ──
+    const tipoEmb = (r['Tipo Embarque'] || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let shipIcon = '—';
+    let shipColor = '#94a3b8';
+    if (tipoEmb.includes('mar') || tipoEmb.includes('sea') || tipoEmb.includes('ocean')) {
+      shipIcon = '🚢'; shipColor = null;
+    } else if (tipoEmb.includes('aer') || tipoEmb.includes('air') || tipoEmb.includes('avi')) {
+      shipIcon = '✈️'; shipColor = null;
+    } else if (tipoEmb.includes('terr') || tipoEmb.includes('road') || tipoEmb.includes('cami')) {
+      shipIcon = '🚛'; shipColor = null;
+    }
+    ctx.textAlign = 'center';
+    if (shipColor) {
+      ctx.fillStyle = shipColor;
+      ctx.font = '700 12px -apple-system, sans-serif';
+      ctx.fillText(shipIcon, LABEL_W + KG_W + 15, midY + 4);
+    } else {
+      ctx.font = '15px sans-serif';
+      ctx.fillText(shipIcon, LABEL_W + KG_W + 15, midY + 5);
+    }
+    // Country flag
+    const flag = countryFlag(r['País Destino']);
+    if (flag) {
+      ctx.font = '13px sans-serif';
+      ctx.fillText(flag, LABEL_W + KG_W + 36, midY + 5);
+    }
+    ctx.textAlign = 'left';
+
+    // ── Label ──
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '700 11px -apple-system, sans-serif';
+    const _comexRef = (r['N° Ref. COMEX'] || '').trim();
+    const _laudusRef = (r['N° Pedido Laudus'] || '').trim().replace(/^nan$/i,'');
+    const ref = _laudusRef ? `${_comexRef} / ${_laudusRef}` : _comexRef;
+    ctx.fillText(String(ref).substring(0,26), 8, midY - 5);
+    ctx.fillStyle = '#64748b';
+    ctx.font = '10px -apple-system, sans-serif';
+    const cli = (r['Cliente'] || '').substring(0,22);
+    ctx.fillText(cli, 8, midY + 7);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '9px -apple-system, sans-serif';
+    const prod = (r['Producto'] || '').substring(0,28);
+    ctx.fillText(prod, 8, midY + 18);
+
+    // Hit area: hover sobre el label muestra ficha del despacho
+    ganttHits.push({ x1: 0, x2: LABEL_W - 10, y1: y, y2: y + ROW_H, isRowInfo: true, r });
+
+    // ── Bar helper ──
+    const BH = 14;
+    const BY = midY - BH / 2;
+
+    function drawBar(start, end, color, label) {
+      if (!start) return;
+      let x1 = dateX(start) - DAY_W/2;
+      let x2 = end ? dateX(end) + DAY_W/2 : x1 + DAY_W;
+      const xMin = CHART_X, xMax = CHART_X + CHART_W;
+      x1 = Math.max(x1, xMin); x2 = Math.min(x2, xMax);
+      const bw = Math.max(x2 - x1, 5);
+      if (x2 <= xMin || x1 >= xMax) return;
+
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = color;
+      roundRect(ctx, x1, BY, bw, BH, 3);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      roundRect(ctx, x1, BY, bw, BH, 3);
+      ctx.stroke();
+
+      const isLight = color === '#fef08a' || color === '#fde68a' || color === '#fef9c3';
+      if (label && bw > 55) {
+        ctx.fillStyle = isLight ? '#78350f' : '#fff';
+        ctx.font = '700 8px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x1 + bw/2, BY + BH - 3);
+        ctx.textAlign = 'left';
+      } else if (bw > 28) {
+        ctx.fillStyle = isLight ? '#78350f' : '#fff';
+        ctx.font = '8px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        const lbl = start.toLocaleDateString('es-CL',{day:'2-digit',month:'short'});
+        ctx.fillText(lbl, x1 + bw/2, BY + BH - 3);
+        ctx.textAlign = 'left';
+      }
+
+      // Store hit area for tooltip
+      ganttHits.push({x1, x2, y1: BY - 2, y2: BY + BH + 2, label: label || '', start, end});
+    }
+
+    drawBar(b1s, b1e, '#f59e0b', 'ERP → Despacho');
+    drawBar(stackS, stackE, '#fef08a', 'Stacking/ZP');
+    drawBar(b2s, b2e, '#3b82f6', 'ETD → ETA');
+
+    if (bookingPendiente && b1e) {
+      const bpEnd = new Date(b1e.getTime() + 21 * DAY_MS);
+      drawBar(b1e, bpEnd, '#94a3b8', 'Booking pendiente');
+    }
+
+    // ATA marker (vertical purple diamond)
+    const ataDate = parseD(r['ATA']);
+    if (ataDate) {
+      const ax = dateX(ataDate);
+      if (ax >= CHART_X && ax <= CHART_X + CHART_W) {
+        ctx.fillStyle = '#7c3aed';
+        ctx.beginPath();
+        ctx.moveTo(ax,     BY - 4);
+        ctx.lineTo(ax + 5, midY);
+        ctx.lineTo(ax,     BY + BH + 4);
+        ctx.lineTo(ax - 5, midY);
+        ctx.closePath();
+        ctx.fill();
+        ganttHits.push({x1: ax-6, x2: ax+6, y1: BY-5, y2: BY+BH+5, label:'ATA real', start: ataDate, end: null});
+      }
+    }
+
+    // Estado badge dot
+    const estado = r['Estado del Pedido'] || '';
+    let dotColor = '#94a3b8';
+    if (estado.includes('Entregado')) dotColor = '#10b981';
+    else if (estado.includes('Tránsito') || estado.includes('Tran')) dotColor = '#3b82f6';
+    else if (estado.includes('Producción')) dotColor = '#f59e0b';
+    else if (estado.includes('Listo')) dotColor = '#8b5cf6';
+    ctx.fillStyle = dotColor;
+    ctx.beginPath(); ctx.arc(LABEL_W - 8, midY, 4, 0, Math.PI*2); ctx.fill();
+  });
+
+  // ── Vertical grid lines (drawn after row bgs so they're not covered) ──
+  ctx.setLineDash([]);
+  for (let d = 0; d < TOTAL_DAYS; d++) {
+    const date         = new Date(minDate.getTime() + d * DAY_MS);
+    const x            = CHART_X + d * DAY_W;
+    const isMonday     = date.getDay() === 1;
+    const isMonthStart = date.getDate() === 1;
+    const isWeekend    = date.getDay() === 0 || date.getDay() === 6;
+    const isSaturday = date.getDay() === 6;
+    if (isMonthStart) {
+      ctx.strokeStyle = '#475569'; ctx.lineWidth = 2;
+    } else if (isMonday) {
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
+    } else if (isSaturday) {
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2; // igual que lunes: marca el fin de semana laboral
+    } else if (!isWeekend) {
+      ctx.strokeStyle = 'rgba(148,163,184,0.45)'; ctx.lineWidth = 0.8;
+    } else {
+      continue; // domingo: ya dentro del fondo de fin de semana
+    }
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, bodyH); ctx.stroke();
+  }
+
+  // ── TODAY line on body (drawn on top of bars) ──
+  if (todayX !== null) {
+    ctx.fillStyle = 'rgba(239,68,68,0.07)';
+    ctx.fillRect(todayX - DAY_W/2, 0, DAY_W, bodyH);
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(todayX, 0); ctx.lineTo(todayX, bodyH); ctx.stroke();
+  }
+
+  // Label / KG / transport / chart column borders on body
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(LABEL_W, 0); ctx.lineTo(LABEL_W, bodyH); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(LABEL_W + KG_W, 0); ctx.lineTo(LABEL_W + KG_W, bodyH); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CHART_X, 0); ctx.lineTo(CHART_X, bodyH); ctx.stroke();
+  canvas._hits = ganttHits;
+  setupGanttTooltip(canvas);
+}
+
+function setGanttSort(mode) {
+  document.getElementById('gantt-sort').value = mode;
+  document.getElementById('gantt-sort-btn-corr').className = mode === 'correlativo' ? 'btn-sort-active' : 'btn-sort';
+  document.getElementById('gantt-sort-btn-cli').className  = mode === 'cliente'     ? 'btn-sort-active' : 'btn-sort';
+  drawGantt();
+}
+function setGanttOpsSort(mode) {
+  document.getElementById('gantt-ops-sort').value = mode;
+  document.getElementById('gantt-ops-sort-btn-corr').className = mode === 'correlativo' ? 'btn-sort-active' : 'btn-sort';
+  document.getElementById('gantt-ops-sort-btn-cli').className  = mode === 'cliente'     ? 'btn-sort-active' : 'btn-sort';
+  drawGanttOps();
+}
+// ── NOVEDADES ─────────────────────────────────────────────────────────────────
+
+/** Parsea fecha/hora desde Google Sheets (dd/mm/yyyy hh:mm o ISO) */
+function parseTS(str) {
+  if (!str || str === 'nan' || str.trim() === '') return null;
+  const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+  if (iso) return new Date(str);
+  const dmy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (dmy) {
+    const [,d,m,y,h='0',mi='0',s='0'] = dmy;
+    return new Date(+y, +m-1, +d, +h, +mi, +s);
+  }
+  return null;
+}
+
+function setNovPeriod(days) {
+  const toISO = d => d.toISOString().split('T')[0];
+  const to   = new Date();
+  const from = new Date(); from.setDate(from.getDate() - days + 1);
+  document.getElementById('nov-from').value = toISO(from);
+  document.getElementById('nov-to').value   = toISO(to);
+  drawNovedades();
+}
+
+async function drawNovedades() {
+  const toISO   = d => d.toISOString().split('T')[0];
+  const fromVal = document.getElementById('nov-from').value;
+  const toVal   = document.getElementById('nov-to').value;
+  const novOut  = document.getElementById('nov-output');
+  const setupMsg = document.getElementById('nov-setup-msg');
+
+  // Default to last 7 days if no range set
+  if (!fromVal && !toVal) {
+    const to   = new Date();
+    const from = new Date(); from.setDate(from.getDate() - 6);
+    document.getElementById('nov-from').value = toISO(from);
+    document.getElementById('nov-to').value   = toISO(to);
+    drawNovedades(); return;
+  }
+
+  const fromD = fromVal ? new Date(fromVal + 'T00:00:00') : null;
+  const toD   = toVal   ? new Date(toVal   + 'T23:59:59') : null;
+
+  // ── Cargar historial si no está cargado ──
+  if (historialRows === null) {
+    novOut.innerHTML = '<div style="text-align:center;padding:36px;color:var(--gray);">⏳ Cargando historial de cambios…</div>';
+    setupMsg.style.display = 'none';
+    try {
+      const resp = await fetch(HISTORIAL_CSV_URL + '&cachebust=' + Date.now());
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const text = await resp.text();
+      const wb   = XLSX.read(text, { type: 'string', cellDates: false });
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      historialRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false, range: 0 });
+    } catch(err) {
+      historialRows = [];
+      setupMsg.style.display = 'block';
+      novOut.innerHTML = '';
+      document.getElementById('nov-count').textContent = '—';
+      return;
+    }
+  }
+
+  setupMsg.style.display = 'none';
+
+  if (historialRows.length === 0) {
+    setupMsg.style.display = 'block';
+    novOut.innerHTML = '';
+    document.getElementById('nov-count').textContent = '—';
+    return;
+  }
+
+  // ── Filtrar por rango de fechas ──
+  const filtered = historialRows.filter(r => {
+    const ts = parseTS(r['Fecha']);
+    if (!ts) return false;
+    if (fromD && ts < fromD) return false;
+    if (toD   && ts > toD  ) return false;
+    return true;
+  }).sort((a, b) => (parseTS(b['Fecha'])||0) - (parseTS(a['Fecha'])||0));
+
+  const totalCambios = filtered.length;
+  const pedidosUnicos = new Set(filtered.map(r => r['N° COMEX'])).size;
+  document.getElementById('nov-count').textContent =
+    totalCambios + ' cambio' + (totalCambios !== 1 ? 's' : '') +
+    ' en ' + pedidosUnicos + ' pedido' + (pedidosUnicos !== 1 ? 's' : '');
+
+  if (filtered.length === 0) {
+    novOut.innerHTML = '<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios registrados en el período seleccionado.</div>';
+    return;
+  }
+
+  // ── Agrupar por N° COMEX ──
+  const byPedido = {};
+  filtered.forEach(r => {
+    const key = r['N° COMEX'] || '(sin ref.)';
+    if (!byPedido[key]) byPedido[key] = { cliente: r['Cliente'] || '', cambios: [] };
+    byPedido[key].cambios.push(r);
+  });
+
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  let html = '';
+  Object.entries(byPedido).forEach(([comex, data]) => {
+    const nCambios = data.cambios.length;
+    // Check if any change is from today
+    const hasToday = data.cambios.some(r => { const ts = parseTS(r['Fecha']); return ts && ts >= today; });
+    html += `
+    <div style="border:1px solid var(--border);border-radius:8px;margin:12px 16px;overflow:hidden;${hasToday ? 'border-color:#fbbf24;' : ''}">
+      <div style="background:${hasToday ? '#fffbeb' : 'var(--green-pale)'};padding:10px 14px;display:flex;align-items:center;gap:10px;">
+        <span style="font-weight:700;font-size:13px;color:var(--green);">${esc(comex)}</span>
+        <span style="color:var(--gray);font-size:12px;">${esc(data.cliente)}</span>
+        ${hasToday ? '<span style="background:#fbbf24;color:#78350f;font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;margin-left:auto;">HOY</span>' : `<span style="color:var(--gray);font-size:11px;margin-left:auto;">${nCambios} cambio${nCambios!==1?'s':''}</span>`}
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead>
+          <tr style="background:#f8fafc;">
+            <th style="padding:6px 12px;text-align:left;font-size:10px;color:var(--gray);font-weight:700;border-bottom:1px solid var(--border);white-space:nowrap;">Fecha/hora</th>
+            <th style="padding:6px 12px;text-align:left;font-size:10px;color:var(--gray);font-weight:700;border-bottom:1px solid var(--border);">Campo modificado</th>
+            <th style="padding:6px 12px;text-align:left;font-size:10px;color:var(--gray);font-weight:700;border-bottom:1px solid var(--border);">Antes</th>
+            <th style="padding:6px 12px;text-align:left;font-size:10px;color:var(--gray);font-weight:700;border-bottom:1px solid var(--border);">Después</th>
+            <th style="padding:6px 12px;text-align:left;font-size:10px;color:var(--gray);font-weight:700;border-bottom:1px solid var(--border);">Usuario</th>
+          </tr>
+        </thead>
+        <tbody>`;
+    data.cambios.forEach((r, i) => {
+      const ts = parseTS(r['Fecha']);
+      const isToday = ts && ts >= today;
+      const tsStr = ts ? (ts.toLocaleDateString('es-CL') + ' ' + ts.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})) : '';
+      const user = (r['Usuario']||'').replace(/@.*$/,''); // solo la parte antes del @
+      html += `
+          <tr style="${isToday ? 'background:#fffde7;' : (i%2===1?'background:#fafafa;':'')}">
+            <td style="padding:6px 12px;border-bottom:1px solid var(--border);white-space:nowrap;color:var(--gray);">${esc(tsStr)}</td>
+            <td style="padding:6px 12px;border-bottom:1px solid var(--border);font-weight:600;color:#1a202c;">${esc(r['Campo']||'')}</td>
+            <td style="padding:6px 12px;border-bottom:1px solid var(--border);color:#b91c1c;text-decoration:line-through;">${esc(r['Valor anterior']||'')}</td>
+            <td style="padding:6px 12px;border-bottom:1px solid var(--border);color:#166534;font-weight:600;">${esc(r['Valor nuevo']||'')}</td>
+            <td style="padding:6px 12px;border-bottom:1px solid var(--border);color:var(--gray);">${esc(user)}</td>
+          </tr>`;
+    });
+    html += '</tbody></table></div>';
+  });
+
+  novOut.innerHTML = html;
+}
+
+// Recargar historial al refrescar datos
+function resetHistorial() { historialRows = null; }
+
+function setPeriod(daysBack, daysFwd) {
+  const toISO = d => d.toISOString().split('T')[0];
+  const today = new Date(); today.setHours(0,0,0,0);
+  const from  = new Date(today); from.setDate(today.getDate() + daysBack);
+  const to    = new Date(today); to.setDate(today.getDate() + daysFwd);
+  document.getElementById('gantt-from').value = toISO(from);
+  document.getElementById('gantt-to').value   = toISO(to);
+  drawGantt();
+}
+
+function resetGanttDates() {
+  document.getElementById('gantt-from').value = '';
+  document.getElementById('gantt-to').value   = '';
+  drawGantt();
+}
+
+function setPeriodOps(daysBack, daysFwd) {
+  const toISO = d => d.toISOString().split('T')[0];
+  const today = new Date(); today.setHours(0,0,0,0);
+  const from  = new Date(today); from.setDate(today.getDate() + daysBack);
+  const to    = new Date(today); to.setDate(today.getDate() + daysFwd);
+  document.getElementById('gantt-ops-from').value = toISO(from);
+  document.getElementById('gantt-ops-to').value   = toISO(to);
+  drawGanttOps();
+}
+
+function resetGanttOpsDates() {
+  document.getElementById('gantt-ops-from').value = '';
+  document.getElementById('gantt-ops-to').value   = '';
+  drawGanttOps();
+}
+
+// ── GANTT SECCIONADA ──────────────────────────────────────────────────────────
+function drawGanttOps() {
+  const today      = new Date(); today.setHours(0,0,0,0);
+  const cliFilter  = document.getElementById('gantt-ops-cli').value;
+  const CHART_X    = LABEL_W + KG_W + SHIP_W;
+
+  // Classify rows into 3 sections
+  const allRows = rows.map(r => {
+    const gdDate  = parseD(r['Fecha Guía de Despacho']);
+    const b1s     = parseD(r['Fecha N° Pedido Laudus (ERP)']);
+    const b1e     = gdDate || parseD(r['Fecha Compromiso Entrega Produccion']) || parseD(r['ETD']);
+    const b2s     = parseD(r['ETD']);
+    const b2e     = parseD(r['ETA ']);
+    const stackSSheet = parseD(r['STACKING INICIO']);
+    const stackESheet = parseD(r['STACKING CIERRE']);
+    const stackS  = stackSSheet || (gdDate && b2s ? gdDate : null);
+    const stackE  = stackESheet || (gdDate && b2s ? b2s    : null);
+    const bookingPendiente = b1s && !b2s;
+    const hasGD    = !!gdDate;
+    const etdDate2 = parseD(r['ETD']);
+    const compDate = parseD(r['Fecha Compromiso Entrega Produccion']);
+    // Sección 2: ETD dentro de 3 semanas; si no hay ETD, usar Compromiso como fallback
+    const in3weeks = (etdDate2 && (etdDate2 - today) <= 21 * DAY_MS && etdDate2 >= today)
+                  || (!etdDate2 && compDate && (compDate - today) <= 21 * DAY_MS && compDate >= today);
+    let section;
+    if (hasGD)         section = 1;
+    else if (in3weeks) section = 2;
+    else               section = 3;
+    return { r, b1s, b1e, b2s, b2e, stackS, stackE, bookingPendiente, section };
+  }).filter(({ b1s, b2s, stackS, section }) =>
+    section === 1 ? !!(b1s || b2s) :
+    section === 2 ? !!(b1s || b2s) :
+    !!(b1s || b2s || stackS)  // section 3: needs at least one date
+  );
+
+  const filtered = cliFilter
+    ? allRows.filter(({ r }) => r['Cliente'] === cliFilter)
+    : allRows;
+
+  const refNum = r => parseInt((r['N° Ref. COMEX'] || '').replace(/\D/g,'')) || 999999;
+  const sortModeOps = document.getElementById('gantt-ops-sort')?.value || 'correlativo';
+  const sortFnOps = sortModeOps === 'cliente'
+    ? (a,b) => { const ca=(a.r['Cliente']||'').toLowerCase(),cb=(b.r['Cliente']||'').toLowerCase(); return ca!==cb?(ca<cb?-1:1):refNum(a.r)-refNum(b.r); }
+    : (a,b) => refNum(a.r) - refNum(b.r);
+  const sec1 = filtered.filter(x => x.section === 1).sort(sortFnOps);
+  const sec2 = filtered.filter(x => x.section === 2).sort(sortFnOps);
+  const sec3 = filtered.filter(x => x.section === 3).sort(sortFnOps);
+
+  document.getElementById('gantt-ops-count').textContent = sec1.length + sec2.length + sec3.length;
+  document.getElementById('gantt-ops-n1').textContent = sec1.length;
+  document.getElementById('gantt-ops-n2').textContent = sec2.length;
+  document.getElementById('gantt-ops-n3').textContent = sec3.length;
+
+  // Shared date range from all filtered rows — sanity-clamp to ±2 years to avoid oversized canvas
+  const sanMin = new Date(today.getTime() - 730 * DAY_MS);
+  const sanMax = new Date(today.getTime() + 730 * DAY_MS);
+  const allDates = filtered.flatMap(({ b1s, b1e, b2s, b2e }) =>
+    [b1s, b1e, b2s, b2e].filter(d => d && d >= sanMin && d <= sanMax));
+  allDates.push(today);
+  if (!allDates.length) return;
+
+  const dataMin = new Date(Math.min(...allDates.map(d=>d.getTime())));
+  const dataMax = new Date(Math.max(...allDates.map(d=>d.getTime())));
+  dataMin.setDate(dataMin.getDate() - 7);
+  dataMax.setDate(dataMax.getDate() + 7);
+
+  const fromEl = document.getElementById('gantt-ops-from');
+  const toEl   = document.getElementById('gantt-ops-to');
+  const toISO  = d => d.toISOString().split('T')[0];
+  if (!fromEl.value) fromEl.value = toISO(dataMin);
+  if (!toEl.value)   toEl.value   = toISO(dataMax);
+
+  const minDate   = parseD(fromEl.value) || dataMin;
+  const maxDate   = parseD(toEl.value)   || dataMax;
+  const TOTAL_DAYS = Math.round((maxDate - minDate) / DAY_MS) + 1;
+  const CHART_W   = TOTAL_DAYS * DAY_W;
+  const totalW    = CHART_X + CHART_W + 1;
+  const dpr       = window.devicePixelRatio || 1;
+
+  function dateX(date) {
+    return CHART_X + Math.round((date - minDate) / DAY_MS) * DAY_W + DAY_W/2;
+  }
+  const todayX = (today >= minDate && today <= maxDate) ? dateX(today) : null;
+
+  // ── Helper: draw header canvas ──
+  function drawSubHead(headId) {
+    const hCanvas = document.getElementById(headId);
+    const hCtx    = hCanvas.getContext('2d');
+    hCanvas.width = totalW * dpr; hCanvas.height = HEAD_H * dpr;
+    hCanvas.style.width = totalW+'px'; hCanvas.style.height = HEAD_H+'px';
+    hCtx.scale(dpr, dpr);
+
+    hCtx.fillStyle='#1e5e3e'; hCtx.fillRect(0,0,LABEL_W,HEAD_H);
+    hCtx.fillStyle='#2d5a6e'; hCtx.fillRect(LABEL_W,0,KG_W,HEAD_H);
+    hCtx.fillStyle='#3d6b7a'; hCtx.fillRect(LABEL_W+KG_W,0,SHIP_W,HEAD_H);
+    hCtx.fillStyle='#fff'; hCtx.font='700 10px -apple-system,sans-serif';
+    hCtx.textAlign='center';
+    hCtx.fillText('KG', LABEL_W+KG_W/2, HEAD_H/2+4);
+    hCtx.font='12px sans-serif';
+    hCtx.fillText('🚢', LABEL_W+KG_W+7, HEAD_H/2+6);
+    hCtx.font='10px sans-serif';
+    hCtx.fillText('🌍', LABEL_W+KG_W+30, HEAD_H/2+5);
+    hCtx.textAlign='left';
+    // Label column header text
+    hCtx.fillStyle='#fff'; hCtx.font='700 11px -apple-system,sans-serif';
+    hCtx.fillText('N° COMEX / LAUDUS', 10, 16);
+    hCtx.fillStyle='rgba(255,255,255,0.7)'; hCtx.font='9px -apple-system,sans-serif';
+    hCtx.fillText('Cliente', 10, 30);
+    hCtx.fillText('Producto', 10, 42);
+    hCtx.fillStyle='#334155'; hCtx.fillRect(CHART_X,0,CHART_W,HEAD_H);
+    const DAY_INI2 = ['D','L','M','Mi','J','V','S'];
+    let prevMonth=null;
+    for(let d=0;d<TOTAL_DAYS;d++){
+      const date=new Date(minDate.getTime()+d*DAY_MS);
+      const x=CHART_X+d*DAY_W;
+      const mo=date.toLocaleDateString('es-CL',{month:'short',year:'2-digit'});
+      const isMonday=date.getDay()===1;
+      const isToday2 = date.toDateString() === new Date().toDateString();
+      const isWeekendH2 = date.getDay()===0||date.getDay()===6;
+      if(mo!==prevMonth){
+        hCtx.fillStyle='rgba(255,255,255,0.3)'; hCtx.fillRect(x,0,1.5,HEAD_H);
+        hCtx.fillStyle='#fff'; hCtx.font='700 10px -apple-system,sans-serif';
+        hCtx.fillText(mo.toUpperCase(),x+4,14); prevMonth=mo;
+      } else if(isMonday){
+        hCtx.fillStyle='rgba(255,255,255,0.15)'; hCtx.fillRect(x,HEAD_H-8,1,8);
+      }
+      if(isMonday||date.getDate()===1){
+        hCtx.fillStyle='rgba(255,255,255,0.7)'; hCtx.font='9px -apple-system,sans-serif';
+        hCtx.textAlign='center'; hCtx.fillText(date.getDate(),x+DAY_W/2,28); hCtx.textAlign='left';
+      }
+      // Día inicial de semana para cada columna
+      hCtx.textAlign='center';
+      hCtx.fillStyle = isToday2 ? '#ef4444' : (isWeekendH2 ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.55)');
+      hCtx.font=(isToday2?'700 ':'')+'7px -apple-system,sans-serif';
+      hCtx.fillText(DAY_INI2[date.getDay()],x+DAY_W/2,HEAD_H-5);
+      hCtx.textAlign='left';
+    }
+    hCtx.strokeStyle='rgba(255,255,255,0.2)'; hCtx.lineWidth=1;
+    hCtx.beginPath(); hCtx.moveTo(LABEL_W,0); hCtx.lineTo(LABEL_W,HEAD_H); hCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(LABEL_W+KG_W,0); hCtx.lineTo(LABEL_W+KG_W,HEAD_H); hCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(CHART_X,0); hCtx.lineTo(CHART_X,HEAD_H); hCtx.stroke();
+    if(todayX!==null){
+      hCtx.fillStyle='#ef4444'; hCtx.font='700 9px -apple-system,sans-serif';
+      hCtx.textAlign='center'; hCtx.fillText('HOY',todayX,HEAD_H-5); hCtx.textAlign='left';
+      hCtx.beginPath(); hCtx.moveTo(todayX-5,HEAD_H); hCtx.lineTo(todayX+5,HEAD_H); hCtx.lineTo(todayX,HEAD_H-7); hCtx.closePath(); hCtx.fill();
+      hCtx.strokeStyle='#ef4444'; hCtx.lineWidth=1.5;
+      hCtx.beginPath(); hCtx.moveTo(todayX,0); hCtx.lineTo(todayX,HEAD_H); hCtx.stroke();
+    }
+  }
+
+  // ── Helper: draw body canvas ──
+  function drawSubBody(bodyId, secRows) {
+    const canvas   = document.getElementById(bodyId);
+    const ctx      = canvas.getContext('2d');
+    const totalBodyH = secRows.length * ROW_H || ROW_H;
+    canvas.width   = totalW * dpr; canvas.height = totalBodyH * dpr;
+    canvas.style.width = totalW+'px'; canvas.style.height = totalBodyH+'px';
+    ctx.scale(dpr, dpr);
+    const subHits = [];
+
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,totalW,totalBodyH);
+
+    // Weekend tints
+    for(let d=0;d<TOTAL_DAYS;d++){
+      const date=new Date(minDate.getTime()+d*DAY_MS);
+      if(date.getDay()===0||date.getDay()===6){
+        ctx.fillStyle='#f5f7fa'; ctx.fillRect(CHART_X+d*DAY_W,0,DAY_W,totalBodyH);
+      }
+    }
+
+    if (!secRows.length) {
+      ctx.fillStyle='#94a3b8'; ctx.font='12px -apple-system,sans-serif';
+      ctx.fillText('Sin pedidos en esta categoría', 12, ROW_H/2+5);
+    }
+
+    secRows.forEach(({ r, b1s, b1e, b2s, b2e, stackS, stackE, bookingPendiente }, i) => {
+      const y = i * ROW_H; const midY = y + ROW_H/2;
+
+      ctx.fillStyle='#fff'; ctx.fillRect(0,y,totalW,ROW_H);
+      ctx.strokeStyle='#f1f5f9'; ctx.lineWidth=1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(0,y+ROW_H); ctx.lineTo(totalW,y+ROW_H); ctx.stroke();
+
+      // KG
+      const kg = r['Cantidad a entregar (KG)'];
+      if(kg&&kg!==''&&kg!=='nan'){
+        const kgNum=parseKg(kg);
+        const kgStr=isNaN(kgNum)?kg:kgNum.toLocaleString('es-CL');
+        ctx.fillStyle='#1e5e3e'; ctx.font='700 10px -apple-system,sans-serif';
+        ctx.textAlign='center'; ctx.fillText(kgStr,LABEL_W+KG_W/2,midY+4); ctx.textAlign='left';
+      }
+
+      // Transport icon + country flag
+      const tipoEmb=(r['Tipo Embarque']||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      let shipIcon='—'; let shipColor='#94a3b8';
+      if(tipoEmb.includes('mar')||tipoEmb.includes('sea')){shipIcon='🚢';shipColor=null;}
+      else if(tipoEmb.includes('aer')||tipoEmb.includes('air')){shipIcon='✈️';shipColor=null;}
+      else if(tipoEmb.includes('terr')||tipoEmb.includes('cami')){shipIcon='🚛';shipColor=null;}
+      ctx.textAlign='center';
+      if(shipColor){ctx.fillStyle=shipColor;ctx.font='700 12px -apple-system,sans-serif';ctx.fillText(shipIcon,LABEL_W+KG_W+15,midY+4);}
+      else{ctx.font='15px sans-serif';ctx.fillText(shipIcon,LABEL_W+KG_W+15,midY+5);}
+      const flag2=countryFlag(r['País Destino']);
+      if(flag2){ctx.font='13px sans-serif';ctx.fillText(flag2,LABEL_W+KG_W+36,midY+5);}
+      ctx.textAlign='left';
+
+      // Label
+      ctx.fillStyle='#1e293b'; ctx.font='700 11px -apple-system,sans-serif';
+      const _comexRefO=(r['N° Ref. COMEX']||'').trim();
+      const _laudusRefO=(r['N° Pedido Laudus']||'').trim().replace(/^nan$/i,'');
+      const ref=_laudusRefO?`${_comexRefO} / ${_laudusRefO}`:_comexRefO;
+      ctx.fillText(String(ref).substring(0,26),8,midY-5);
+      ctx.fillStyle='#64748b'; ctx.font='10px -apple-system,sans-serif';
+      ctx.fillText((r['Cliente']||'').substring(0,22),8,midY+7);
+      ctx.fillStyle='#94a3b8'; ctx.font='9px -apple-system,sans-serif';
+      ctx.fillText((r['Producto']||'').substring(0,28),8,midY+18);
+
+      // Hit area: hover sobre label → ficha del despacho
+      subHits.push({ x1: 0, x2: LABEL_W - 10, y1: i*ROW_H, y2: i*ROW_H + ROW_H, isRowInfo: true, r });
+
+      // Bars
+      const BH=14, BY=midY-BH/2;
+      function drawBar(start,end,barColor,lbl){
+        if(!start)return;
+        let x1=dateX(start)-DAY_W/2;
+        let x2=end?dateX(end)+DAY_W/2:x1+DAY_W;
+        const xMin=CHART_X, xMax=CHART_X+CHART_W;
+        x1=Math.max(x1,xMin); x2=Math.min(x2,xMax);
+        const bw=Math.max(x2-x1,5);
+        if(x2<=xMin||x1>=xMax)return;
+        const isLight=barColor==='#fef08a';
+        ctx.globalAlpha=0.88; ctx.fillStyle=barColor;
+        roundRect(ctx,x1,BY,bw,BH,3); ctx.fill();
+        ctx.globalAlpha=1; ctx.strokeStyle=barColor; ctx.lineWidth=1;
+        roundRect(ctx,x1,BY,bw,BH,3); ctx.stroke();
+        if(lbl&&bw>55){
+          ctx.fillStyle=isLight?'#78350f':'#fff'; ctx.font='700 8px -apple-system,sans-serif';
+          ctx.textAlign='center'; ctx.fillText(lbl,x1+bw/2,BY+BH-3); ctx.textAlign='left';
+        } else if(bw>28){
+          ctx.fillStyle=isLight?'#78350f':'#fff'; ctx.font='8px -apple-system,sans-serif';
+          ctx.textAlign='center'; ctx.fillText(start.toLocaleDateString('es-CL',{day:'2-digit',month:'short'}),x1+bw/2,BY+BH-3); ctx.textAlign='left';
+        }
+        subHits.push({x1,x2,y1:BY-2,y2:BY+BH+2,label:lbl||'',start,end});
+      }
+      drawBar(b1s,b1e,'#f59e0b','ERP → Despacho');
+      drawBar(stackS,stackE,'#fef08a','Stacking/ZP');
+      drawBar(b2s,b2e,'#3b82f6','ETD → ETA');
+      if(bookingPendiente&&b1e){
+        drawBar(b1e,new Date(b1e.getTime()+21*DAY_MS),'#94a3b8','Booking pendiente');
+      }
+      // ATA marker
+      const ataDate2=parseD(r['ATA']);
+      if(ataDate2){
+        const ax=dateX(ataDate2);
+        if(ax>=CHART_X&&ax<=CHART_X+CHART_W){
+          ctx.fillStyle='#7c3aed';
+          ctx.beginPath();
+          ctx.moveTo(ax,BY-4);ctx.lineTo(ax+5,midY);ctx.lineTo(ax,BY+BH+4);ctx.lineTo(ax-5,midY);
+          ctx.closePath();ctx.fill();
+          subHits.push({x1:ax-6,x2:ax+6,y1:BY-5,y2:BY+BH+5,label:'ATA real',start:ataDate2,end:null});
+        }
+      }
+
+      // Status dot
+      const estado=r['Estado del Pedido']||'';
+      let dotColor='#94a3b8';
+      if(estado.includes('Entregado'))dotColor='#10b981';
+      else if(estado.includes('Tránsito')||estado.includes('Tran'))dotColor='#3b82f6';
+      else if(estado.includes('Producción'))dotColor='#f59e0b';
+      else if(estado.includes('Listo'))dotColor='#8b5cf6';
+      ctx.fillStyle=dotColor;
+      ctx.beginPath(); ctx.arc(LABEL_W-8,midY,4,0,Math.PI*2); ctx.fill();
+    });
+
+    // Grid lines on top
+    ctx.setLineDash([]);
+    for(let d=0;d<TOTAL_DAYS;d++){
+      const date=new Date(minDate.getTime()+d*DAY_MS);
+      const x=CHART_X+d*DAY_W;
+      const isMonday=date.getDay()===1, isMonthStart=date.getDate()===1;
+      const isWeekend=date.getDay()===0||date.getDay()===6;
+      const isSaturday=date.getDay()===6;
+      if(isMonthStart){ctx.strokeStyle='#475569';ctx.lineWidth=2;}
+      else if(isMonday){ctx.strokeStyle='#94a3b8';ctx.lineWidth=1.2;}
+      else if(isSaturday){ctx.strokeStyle='#94a3b8';ctx.lineWidth=1.2;}
+      else if(!isWeekend){ctx.strokeStyle='rgba(148,163,184,0.45)';ctx.lineWidth=0.8;}
+      else continue;
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,totalBodyH); ctx.stroke();
+    }
+    if(todayX!==null){
+      ctx.fillStyle='rgba(239,68,68,0.07)'; ctx.fillRect(todayX-DAY_W/2,0,DAY_W,totalBodyH);
+      ctx.strokeStyle='#ef4444'; ctx.lineWidth=2.5; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(todayX,0); ctx.lineTo(todayX,totalBodyH); ctx.stroke();
+    }
+    ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(LABEL_W,0); ctx.lineTo(LABEL_W,totalBodyH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(LABEL_W+KG_W,0); ctx.lineTo(LABEL_W+KG_W,totalBodyH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CHART_X,0); ctx.lineTo(CHART_X,totalBodyH); ctx.stroke();
+    canvas._hits = subHits;
+    setupGanttTooltip(canvas);
+  }
+
+  // Draw each of the 3 sub-Gantts
+  drawSubHead('gantt-ops-head-1'); drawSubBody('gantt-ops-body-1', sec1);
+  drawSubHead('gantt-ops-head-2'); drawSubBody('gantt-ops-body-2', sec2);
+  drawSubHead('gantt-ops-head-3'); drawSubBody('gantt-ops-body-3', sec3);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y); ctx.arcTo(x+w, y,   x+w, y+r,   r);
+  ctx.lineTo(x+w, y+h-r); ctx.arcTo(x+w, y+h, x+w-r, y+h, r);
+  ctx.lineTo(x+r, y+h); ctx.arcTo(x,   y+h, x,   y+h-r, r);
+  ctx.lineTo(x, y+r);   ctx.arcTo(x,   y,   x+r, y,     r);
+  ctx.closePath();
+}
+
+// ── REPORTE CLIENTE ───────────────────────────────────────────────────────────
+const REPORT_COLS = [
+  ['N° Ref. COMEX',             'Ref. COMEX'],
+  ['N° PO Cliente',             'PO Cliente'],
+  ['Producto',                  'Producto'],
+  ['Cantidad a entregar (KG)',  'KG'],
+  ['Tipo Embarque',             'Tipo Embarque'],
+  ['Tipo Container',            'LCL/FCL'],
+  ['Estado del Pedido',         'Estado Pedido'],
+  ['Estado Embarque',           'Est. Embarque'],
+  ['ETD',                       'ETD'],
+  ['ETA ',                      'ETA'],
+  ['ATA',                       'ATA'],
+  ['Incoterm',                  'Incoterm'],
+  ['N° BL - AWB',               'BL / AWB'],
+  ['Fecha de BL / AWB / CRT',  'BL Date'],
+  ['Naviera',                   'Naviera'],
+  ['Nave',                      'Nave'],
+  ['POL',                       'POL'],
+  ['POD',                       'POD'],
+];
+const REPORT_DATE_COLS = new Set(['ETD','ETA ','ATA','Fecha de BL / AWB / CRT']);
+
+function drawReport() {
+  const cli = document.getElementById('report-cli').value;
+  const out = document.getElementById('report-output');
+  if (!cli) {
+    out.innerHTML = '<div class="report-empty">Selecciona un cliente para generar el reporte.</div>';
+    return;
+  }
+  const clientRows = rows.filter(r => r['Cliente'] === cli);
+  if (!clientRows.length) {
+    out.innerHTML = '<div class="report-empty">No hay pedidos registrados para este cliente.</div>';
+    return;
+  }
+  const today = new Date();
+  const dateStr = today.toLocaleDateString('es-CL', {day:'2-digit', month:'long', year:'numeric'});
+
+  const headerHtml = `
+    <div class="report-header-box">
+      <div>
+        <div style="font-size:1.15rem;font-weight:800;color:var(--green)">🌿 Plantae Labs</div>
+        <div style="font-size:15px;font-weight:700;color:#1a202c;margin-top:5px">Estado de Despachos — ${esc(cli)}</div>
+        <div style="font-size:11px;color:var(--gray);margin-top:3px">Generado el ${dateStr}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:22px;font-weight:800;color:var(--green)">${clientRows.length}</div>
+        <div style="font-size:11px;color:var(--gray)">pedido${clientRows.length!==1?'s':''} activo${clientRows.length!==1?'s':''}</div>
+      </div>
+    </div>`;
+
+  const thead = `<thead><tr>${REPORT_COLS.map(([,lbl])=>`<th>${lbl}</th>`).join('')}</tr></thead>`;
+  const tbody = `<tbody>${clientRows.map(r => {
+    const cells = REPORT_COLS.map(([col]) => {
+      const raw = (r[col] || '').trim();
+      if (!raw || raw === 'nan') return '<td style="color:#d1d5db">—</td>';
+      if (REPORT_DATE_COLS.has(col)) {
+        const d = parseD(raw);
+        return `<td>${d ? d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}) : esc(raw)}</td>`;
+      }
+      if (col === 'Estado del Pedido' || col === 'Estado Embarque') {
+        const cls = badgeClass(col, raw) || 'b-gray';
+        return `<td><span class="badge ${cls}">${esc(raw)}</span></td>`;
+      }
+      return `<td>${esc(raw)}</td>`;
+    });
+    return `<tr>${cells.join('')}</tr>`;
+  }).join('')}</tbody>`;
+
+  out.innerHTML = headerHtml + `<div style="overflow-x:auto;margin-top:4px"><table class="report-table">${thead}${tbody}</table></div>`;
+}
+
+// ── PDF Translation dictionary (ES → EN, applied only during PDF export) ────
+const PDF_TRANS = {
+  // Tipo Embarque
+  'marítimo':'Maritime','maritimo':'Maritime',
+  'aéreo':'Air','aereo':'Air',
+  'terrestre':'Land / Truck',
+  'ferroviario':'Rail',
+  'courier':'Courier',
+  // Estado Pedido
+  'en tránsito (marítimo)':'In Transit (Maritime)',
+  'en transito (maritimo)':'In Transit (Maritime)',
+  'en tránsito (aéreo)':'In Transit (Air)',
+  'en transito (aereo)':'In Transit (Air)',
+  'en tránsito':'In Transit',
+  'en transito':'In Transit',
+  'listo para despacho':'Ready to Dispatch',
+  'en producción':'In Production',
+  'en produccion':'In Production',
+  'despachado':'Dispatched',
+  'entregado':'Delivered',
+  'cancelado':'Cancelled',
+  'en proceso':'In Process',
+  'embarcado':'Shipped',
+  'en aduana destino':'In Destination Customs',
+  'en aduana origen':'In Origin Customs',
+  'en aduana':'In Customs',
+  'en bodega':'In Warehouse',
+  'retenido':'On Hold',
+  'pendiente':'Pending',
+  'sin fecha':'No date',
+  // Estado Embarque
+  'descargado':'Unloaded',
+  'en tránsito':'In Transit',
+  'en transito':'In Transit',
+  'sin información':'No information',
+  'sin informacion':'No information',
+  'listo':'Ready',
+  'booking confirmado':'Booking confirmed',
+  'booking pendiente':'Booking pending',
+  // Tipo Container
+  'contenedor completo':'FCL','contenedor lleno':'FCL',
+  'carga suelta':'LCL','consolidado':'LCL','consolidada':'LCL',
+  'full container load':'FCL','less than container load':'LCL',
+};
+function pdfTrans(s) {
+  if (!s) return s;
+  const key = s.trim().toLowerCase();
+  return PDF_TRANS[key] || s;
+}
+
+function exportReportPDF() {
+  const cli = document.getElementById('report-cli').value;
+  if (!cli) { alert('Please select a client first.'); return; }
+  const clientRows = rows.filter(r => r['Cliente'] === cli);
+  if (!clientRows.length) { alert('No shipments found for this client.'); return; }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const ML = 15, MR = 15, CONTENT_W = pageW - ML - MR;
+  const today = new Date();
+  const dateStr = today.toLocaleDateString('es-CL', {day:'2-digit', month:'long', year:'numeric'});
+
+  // Safe text: strip characters outside Latin-1 range to avoid corrupt glyphs
+  const safe = s => (s||'').replace(/[^\u0000-ÿ]/g, '').trim();
+
+  const fmtD = v => {
+    if (!v || v === 'nan' || v.trim() === '') return null;
+    const d = parseD(v);
+    return d ? d.toLocaleDateString('en-US', {month:'short', day:'2-digit', year:'numeric'}) : null;
+  };
+  const val = (r, col) => { const v = (r[col]||'').trim(); return (!v || v==='nan') ? null : v; };
+
+  const todayMs = new Date(); todayMs.setHours(0,0,0,0);
+  function classifyRow(r) {
+    const gdDate  = parseD(r['Fecha Guía de Despacho']);
+    const etdDate = parseD(r['ETD']);
+    const compDate= parseD(r['Fecha Compromiso Entrega Produccion']);
+    const in3w = (etdDate && (etdDate - todayMs) <= 21*DAY_MS && etdDate >= todayMs)
+              || (!etdDate && compDate && (compDate - todayMs) <= 21*DAY_MS && compDate >= todayMs);
+    if (gdDate) return 1;
+    if (in3w)   return 2;
+    return 3;
+  }
+  const sec1 = clientRows.filter(r => classifyRow(r)===1);
+  const sec2 = clientRows.filter(r => classifyRow(r)===2);
+  const sec3 = clientRows.filter(r => classifyRow(r)===3);
+
+  let y = 0;
+  const CARD_H = 21, CARD_GAP = 2, SEC_H = 9, SEC_GAP = 11;
+  const FOOTER_MARGIN = 16;
+
+  function drawHeader() {
+    doc.setFillColor(30, 94, 62);
+    doc.rect(0, 0, pageW, 28, 'F');
+    doc.setTextColor(255,255,255);
+    doc.setFont('helvetica','bold'); doc.setFontSize(15);
+    doc.text('Plantae Labs', ML, 12);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    doc.text('Export Tracking', ML, 19);
+    doc.setFont('helvetica','bold'); doc.setFontSize(12);
+    doc.text(`Shipment Status Report - ${safe(cli)}`, pageW-MR, 12, { align:'right' });
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    doc.text(`Generated on ${dateStr}`, pageW-MR, 19, { align:'right' });
+
+    doc.setFillColor(240,253,244);
+    doc.setDrawColor(187,247,208); doc.setLineWidth(0.3);
+    doc.roundedRect(ML, 31, CONTENT_W, 11, 2, 2, 'FD');
+    doc.setTextColor(30,94,62); doc.setFont('helvetica','bold'); doc.setFontSize(8.5);
+    doc.text(`${clientRows.length} active shipment${clientRows.length!==1?'s':''}`, ML+3, 37.5);
+    const parts = [];
+    if (sec1.length) parts.push(`${sec1.length} dispatched`);
+    if (sec2.length) parts.push(`${sec2.length} upcoming`);
+    if (sec3.length) parts.push(`${sec3.length} pending`);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(71,85,105);
+    doc.text(parts.join('  |  '), ML+3, 39.5);
+    y = 46;
+  }
+
+  function drawFooter() {
+    const pg    = doc.internal.getCurrentPageInfo().pageNumber;
+    const total = doc.internal.getNumberOfPages();
+    doc.setDrawColor(220,230,220); doc.setLineWidth(0.3);
+    doc.line(ML, pageH-9, pageW-MR, pageH-9);
+    doc.setFontSize(6.5); doc.setTextColor(160,170,160); doc.setFont('helvetica','normal');
+    doc.text('Plantae Labs - Confidential', ML, pageH-4);
+    doc.text(`Page ${pg} of ${total}`, pageW-MR, pageH-4, { align:'right' });
+  }
+
+  function ensureSpace(needed) {
+    if (y + needed > pageH - FOOTER_MARGIN) {
+      drawFooter();
+      doc.addPage();
+      doc.setFillColor(30,94,62);
+      doc.rect(0, 0, pageW, 8, 'F');
+      doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(7);
+      doc.text(`Plantae Labs  -  Shipment Status Report  -  ${safe(cli)}`, ML, 5.5);
+      y = 13;
+    }
+  }
+
+  function drawSectionHeader(label, count, color) {
+    ensureSpace(SEC_GAP + 2);
+    doc.setFillColor(...color);
+    doc.roundedRect(ML, y, CONTENT_W, SEC_H, 1.5, 1.5, 'F');
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+    doc.text(`${label}  (${count} shipment${count!==1?'s':''})`, ML+4, y+6.3);
+    y += SEC_GAP;
+  }
+
+  function drawOrderCard(r) {
+    const ref    = safe(val(r,'N° Ref. COMEX') || '');
+    const prod   = safe(val(r,'Producto') || '-');
+    const kg     = val(r,'Cantidad a entregar (KG)');
+    const tipo   = safe(pdfTrans(val(r,'Tipo Embarque') || ''));
+    const cont   = safe(pdfTrans(val(r,'Tipo Container') || ''));
+    const inco   = safe(val(r,'Incoterm') || '');
+    const estPed = safe(pdfTrans(val(r,'Estado del Pedido') || ''));
+    const estEmb = safe(pdfTrans(val(r,'Estado Embarque') || ''));
+    const etd    = fmtD(r['ETD']);
+    const eta    = fmtD(r['ETA ']);
+    const ata    = fmtD(r['ATA']);
+    const bl     = safe(val(r,'N° BL - AWB') || '');
+    const blDate = fmtD(r['Fecha de BL / AWB / CRT']);
+    const nav    = safe(val(r,'Naviera') || '');
+    const nave   = safe(val(r,'Nave') || '');
+    const po     = safe(val(r,'N° PO Cliente') || '');
+    const pol    = safe(val(r,'POL') || '');
+    const pod    = safe(val(r,'POD') || '');
+
+    ensureSpace(CARD_H + CARD_GAP);
+
+    // Card background + left accent
+    doc.setFillColor(249,252,249);
+    doc.setDrawColor(220,232,220); doc.setLineWidth(0.2);
+    doc.roundedRect(ML, y, CONTENT_W, CARD_H, 1.5, 1.5, 'FD');
+    doc.setFillColor(30,94,62);
+    doc.rect(ML, y, 2, CARD_H, 'F');
+
+    const x1 = ML + 5;
+    const xR  = pageW - MR;
+    let cy = y + 5;
+
+    // Line 1: Ref (bold) + Producto   |   KG / Tipo / Inco (right)
+    doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(26,32,44);
+    doc.text(ref, x1, cy);
+    const rw = doc.getTextWidth(ref + ' ');
+    // truncate product name so it doesn't collide with right column
+    const kgParsed = kg ? parseKg(kg) : NaN;
+    const metaR = [!isNaN(kgParsed) ? `${kgParsed.toLocaleString('en-US')} KG` : null, tipo, cont, inco].filter(Boolean).join(' | ');
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(100,116,139);
+    const metaRW = doc.getTextWidth(metaR) + 2;
+    doc.setTextColor(26,32,44);
+    const maxProdW = CONTENT_W - rw - metaRW - 6;
+    const prodTxt = doc.splitTextToSize(prod, maxProdW)[0] || prod;
+    doc.text(prodTxt, x1 + rw, cy);
+    if (metaR) { doc.setTextColor(100,116,139); doc.text(metaR, xR, cy, { align:'right' }); }
+    cy += 4.5;
+
+    // Line 2: Estado pedido   |   Estado embarque (right)   |   PO
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(60,80,60);
+    const estLine = [estPed, estEmb ? `Shipment: ${estEmb}` : null].filter(Boolean).join('  |  ');
+    doc.text(estLine, x1, cy);
+    if (po) { doc.setTextColor(130,145,130); doc.text(`PO: ${po}`, xR, cy, { align:'right' }); }
+    cy += 4.5;
+
+    // Line 3: Fechas ETD / ETA / ATA
+    const dateParts = [];
+    if (etd) dateParts.push(`ETD: ${etd}`);
+    if (eta) dateParts.push(`ETA: ${eta}`);
+    if (ata) dateParts.push(`ATA: ${ata}`);
+    if (dateParts.length) {
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(30,64,175);
+      doc.text(dateParts.join('   >   '), x1, cy);
+      cy += 4.5;
+    }
+
+    // Line 4: BL / Naviera / Barco / Ruta
+    const route  = (pol && pod) ? `${pol} > ${pod}` : (pol||pod||'');
+    const blStr = bl ? (blDate ? `BL: ${bl}  (${blDate})` : `BL: ${bl}`) : null;
+    const shipParts = [blStr, nav?`Carrier: ${nav}`:null, nave?`Vessel: ${nave}`:null, route||null].filter(Boolean);
+    if (shipParts.length) {
+      doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(120,130,120);
+      doc.text(shipParts.join('   '), x1, cy);
+    }
+
+    y += CARD_H + CARD_GAP;
+  }
+
+  // ── Build ──
+  drawHeader();
+
+  if (sec1.length) {
+    drawSectionHeader('DISPATCHED', sec1.length, [21,128,61]);
+    sec1.forEach(r => drawOrderCard(r));
+    y += 2;
+  }
+  if (sec2.length) {
+    drawSectionHeader('UPCOMING SHIPMENT (next 3 weeks)', sec2.length, [180,83,9]);
+    sec2.forEach(r => drawOrderCard(r));
+    y += 2;
+  }
+  if (sec3.length) {
+    drawSectionHeader('PENDING DELIVERY', sec3.length, [100,116,139]);
+    sec3.forEach(r => drawOrderCard(r));
+  }
+
+  const totalPages = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) { doc.setPage(i); drawFooter(); }
+
+  doc.save(`Reporte_${cli.replace(/[^a-zA-Z0-9]/g,'_')}_${today.toISOString().split('T')[0]}.pdf`);
+}
+
+function exportReportExcel() {
+  const cli = document.getElementById('report-cli').value;
+  if (!cli) { alert('Selecciona un cliente primero.'); return; }
+  const clientRows = rows.filter(r => r['Cliente'] === cli);
+  if (!clientRows.length) { alert('No hay pedidos para exportar.'); return; }
+  const data = clientRows.map(r => {
+    const obj = {};
+    REPORT_COLS.forEach(([col, lbl]) => {
+      let raw = (r[col] || '').trim();
+      if (raw === 'nan') raw = '';
+      if (REPORT_DATE_COLS.has(col) && raw) {
+        const d = parseD(raw);
+        raw = d ? d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}) : raw;
+      }
+      obj[lbl] = raw;
+    });
+    return obj;
+  });
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Despachos');
+  const fname = `Reporte_${cli.replace(/[^a-zA-Z0-9]/g,'_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+  XLSX.writeFile(wb, fname);
+}
+</script>
+<div id="gantt-tooltip" style="display:none;position:fixed;background:rgba(15,23,42,0.92);color:#fff;padding:7px 11px;border-radius:7px;font-size:11px;pointer-events:none;z-index:9999;line-height:1.6;box-shadow:0 4px 12px rgba(0,0,0,0.3);"></div>
+</body>
+</html>
