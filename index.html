@@ -243,6 +243,7 @@ tbody td { padding: 7px 11px; white-space: nowrap; max-width: 200px; overflow: h
   </div>
   <div style="display:flex;gap:10px;align-items:center">
     <button class="btn-load" id="btn-refresh" onclick="loadFromSheets(true)">↺ Actualizar</button>
+    <button class="btn-load" onclick="sessionStorage.clear();location.reload();" style="background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.25);">⎋ Cerrar sesión</button>
   </div>
 </header>
 
