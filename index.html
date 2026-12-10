@@ -601,7 +601,7 @@ const DATE_COLS = new Set(['Fecha N° Pedido Laudus (ERP)','Fecha N° PO Cliente
   'ETD','ATD','ETA ','ATA','Fecha recepción cliente']);
 
 // ── STATE ────────────────────────────────────────────────────────────────────
-let rows = [], headers = [], visibleCols = new Set();
+let allRows = [], rows = [], headers = [], visibleCols = new Set();
 let sortCol = null, sortAsc = true;
 let historialRows = null; // null = no cargado aún
 
@@ -650,24 +650,49 @@ async function loadFromSheets(manual = false) {
 
 // Auto-load on page open
 // ── USUARIOS ──────────────────────────────────────────────────────────────────
-// usuario: RUT sin puntos ni guión | clave: Plantae + iniciales nombre+apellido
+// role: 'admin' (ve todo) | 'comercial' (filtrado por clientes asignados)
+// clients: lista de keywords para match en columna 'Cliente' (case-insensitive)
+// huve: solo para Huvepharma: 'americas' | 'europa' | null (no aplica filtro país)
+
+// Países de América + Oceanía (para filtro Huvepharma de Diego)
+const AMERICAS_OCEANIA = ['usa','estados unidos','united states','canada','canadá','mexico','méxico',
+  'brazil','brasil','argentina','colombia','peru','perú','chile','uruguay','paraguay','bolivia',
+  'ecuador','venezuela','costa rica','panama','panamá','australia','nueva zelanda','new zealand',
+  'oceania','oceanía'];
+
+function isAmericasOceania(pais) {
+  if (!pais) return false;
+  const p = pais.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  return AMERICAS_OCEANIA.some(c => p.includes(c.normalize('NFD').replace(/[̀-ͯ]/g,'')));
+}
+
 const USERS = {
-  '160966424': { pw: 'PlantaeJA',  name: 'Juan Albarran' },
-  '142360845': { pw: 'PlantaeJA',  name: 'Jesus Araya' },
-  '169922047': { pw: 'PlantaeDA',  name: 'Daniela Fernandez' },
-  '138321681': { pw: 'PlantaeJG',  name: 'Jose Gonzalez' },
-  '191133498': { pw: 'PlantaeDG',  name: 'Diego Gonzalez' },
-  '12183572k': { pw: 'PlantaeHJ',  name: 'Hector Jaque' },
-  '156447692': { pw: 'PlantaeHK',  name: 'Hans Konsens' },
-  '174031967': { pw: 'PlantaeFK',  name: 'Fernando Kuhlmann' },
-  '143898040': { pw: 'PlantaeRL',  name: 'Ricardo Luengo' },
-  '90355031':  { pw: 'PlantaeKM',  name: 'Karinna Mellado' },
-  '123599713': { pw: 'PlantaeGM',  name: 'Gladys Muñoz' },
-  '131447116': { pw: 'PlantaeCM',  name: 'Carla Muñoz' },
-  '157704052': { pw: 'PlantaeRN',  name: 'Rosa Navarro' },
-  '201171393': { pw: 'PlantaeJQ',  name: 'Juan Quezada' },
-  '111855080': { pw: 'PlantaeES',  name: 'Esteban Saavedra' },
-  '160982896': { pw: 'PlantaeCR',  name: 'Cristian Rosselot' },
+  // ── ADMINS (ven todo) ──
+  '160966424': { pw: 'PlantaeJA', name: 'Juan Albarrán',    role: 'admin' },
+  '12183572k': { pw: 'PlantaeHJ', name: 'Hector Jaque',     role: 'admin' },
+  '156447692': { pw: 'PlantaeHK', name: 'Hans Konsens',     role: 'admin' },
+  '143898040': { pw: 'PlantaeRL', name: 'Ricardo Luengo',   role: 'admin' },
+  '90355031':  { pw: 'PlantaeKM', name: 'Karinna Mellado',  role: 'admin' },
+  '123599713': { pw: 'PlantaeGM', name: 'Gladys Muñoz',     role: 'admin' },
+  '131447116': { pw: 'PlantaeCM', name: 'Carla Muñoz',      role: 'admin' },
+  '157704052': { pw: 'PlantaeRN', name: 'Rosa Navarro',     role: 'admin' },
+  '111855080': { pw: 'PlantaeES', name: 'Esteban Saavedra', role: 'admin' },
+  '160982896': { pw: 'PlantaeCR', name: 'Cristian Rosselot',role: 'admin' },
+  // ── COMERCIALES (filtrado por clientes) ──
+  '174031967': { pw: 'PlantaeFK', name: 'Fernando Kuhlmann', role: 'comercial',
+    clients: ['pastoral','biokey','innovad','behn meyer','addicco','actifeed',
+              'orffa','dietaxion','dostofarm','lowland','patent co','patent co.',
+              'shenyang','simbiohl'],
+    huve: 'europa'   // ve Huvepharma de Europa, Africa y Asia
+  },
+  '191133498': { pw: 'PlantaeDG', name: 'Diego Gonzalez',    role: 'comercial',
+    clients: ['brewster','bioquifa','alinat','montana','khona','oil-dri','oil dri','skretting'],
+    huve: 'americas' // ve Huvepharma de América y Oceanía
+  },
+  '138321681': { pw: 'PlantaeJG', name: 'Sebastian Gonzalez', role: 'comercial',
+    clients: ['gropro','verdesian','e. marker','e.marker','cosmocel','doehler',
+              'garuda','san agrow']
+  },
 };
 
 // ── LOG DE ACCESOS (Google Apps Script) ───────────────────────────────────────
@@ -712,9 +737,36 @@ window.addEventListener('DOMContentLoaded', () => {
   // else: login screen stays visible, waiting for login
 });
 
+function filterRowsForUser(all) {
+  const uid = sessionStorage.getItem('authUser');
+  const user = uid && USERS[uid];
+  if (!user || user.role !== 'comercial') return all;
+
+  const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+
+  return all.filter(r => {
+    const cli = norm(r['Cliente'] || '');
+    const pais = r['País Destino'] || '';
+
+    // Huvepharma: filtrar por región según comercial
+    if (cli.includes('huvepharma')) {
+      if (user.huve === 'americas') return isAmericasOceania(pais);
+      if (user.huve === 'europa')   return !isAmericasOceania(pais);
+      return false;
+    }
+
+    // Resto de clientes: match por keyword
+    return (user.clients || []).some(kw => cli.includes(norm(kw)));
+  });
+}
+
+function applyUserFilter() {
+  rows = filterRowsForUser(allRows);
+}
+
 function processData(raw, filename) {
   headers = Object.keys(raw[0] || {}).filter(h => h && !h.startsWith('__EMPTY'));
-  rows = raw
+  allRows = raw
     .filter(r => headers.some(h => r[h] && String(r[h]).trim() && r[h] !== '#REF!' && r[h] !== '#VALUE!'))
     .map(r => {
       const o = {};
@@ -737,6 +789,8 @@ function processData(raw, filename) {
     'N° Dias cierre STK','Cantidad Acumulada Parciales (KG)']);
   visibleCols = new Set(headers.filter(h => !defaultHide.has(h)));
 
+  applyUserFilter(); // filtra rows según usuario logueado
+
   buildFilters();
   buildStats();
   buildColPills();
@@ -755,8 +809,17 @@ function processData(raw, filename) {
   if (document.getElementById('gantt-ops-view').style.display !== 'none') drawGanttOps();
 
   const d = new Date();
+  const uid = sessionStorage.getItem('authUser');
+  const user = uid && USERS[uid];
+  const userLabel = user ? ` · ${user.name}` : '';
+  const roleLabel = user && user.role === 'comercial' ? ' (vista comercial)' : '';
   document.getElementById('loaded-info').textContent =
-    `${rows.length} registros · Actualizado ${d.toLocaleDateString('es-CL')} ${d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}`;
+    `${rows.length} registros · Actualizado ${d.toLocaleDateString('es-CL')} ${d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}${userLabel}${roleLabel}`;
+
+  // Ocultar tab de Alertas para comerciales
+  if (user && user.role === 'comercial') {
+    document.getElementById('tab-btn-alertas').style.display = 'none';
+  }
 }
 
 // ── STATS ─────────────────────────────────────────────────────────────────────
