@@ -859,9 +859,7 @@ function buildAlerts() {
   const badge  = document.getElementById('alert-badge');
   if (total > 0) {
     tabBtn.style.display = '';
-    badge.style.display = '';
-    badge.textContent = total;
-    badge.style.background = totalErrors > 0 ? '#dc2626' : '#d97706';
+    badge.style.display = 'none';
   } else {
     tabBtn.style.display = 'none';
   }
