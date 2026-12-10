@@ -860,9 +860,6 @@ function buildStats() {
     <div class="stat ${otdPct>=80?'':'red'}" ${tip('% de pedidos entregados a tiempo según campo "Cumplimiento OTD". Solo incluye pedidos con ese campo completado.')}>
       <div class="lbl">OTD</div><div class="val">${otdPct}%</div>
       <div class="sub">${otdOk} de ${otdBase} con OTD registrado</div></div>
-    <div class="stat red" ${tip('Pedidos marcados como "Atrasado" en el campo "Cumplimiento OTD"')}>
-      <div class="lbl">Atrasados</div><div class="val">${atrasados}</div>
-      <div class="sub">de ${otdBase} con OTD registrado</div></div>
   `;
 }
 
