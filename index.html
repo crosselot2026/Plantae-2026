@@ -258,6 +258,7 @@ tbody td { padding: 7px 11px; white-space: nowrap; max-width: 200px; overflow: h
 <!-- DASHBOARD -->
 <div id="dashboard">
   <div class="stats" id="stats"></div>
+  <div id="alerts-panel" style="display:none;margin-bottom:12px;"></div>
 
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('table')">📋 Tabla</button>
@@ -728,6 +729,7 @@ function processData(raw, filename) {
   const rptOpts = '<option value="">— Selecciona un cliente —</option>' + cliList.map(c=>`<option>${esc(c)}</option>`).join('');
   document.getElementById('report-cli').innerHTML = rptOpts;
   render();
+  buildAlerts();
   // Redraw any Gantt tab that is currently visible (fixes blank canvas after async data load)
   if (document.getElementById('gantt-view').style.display !== 'none') drawGantt();
   if (document.getElementById('gantt-ops-view').style.display !== 'none') drawGanttOps();
@@ -756,6 +758,117 @@ function buildStats() {
     <div class="stat ${otdPct>=80?'':'red'}"><div class="lbl">OTD</div><div class="val">${otdPct}%</div><div class="sub">${otdOk} de ${otdBase} pedidos</div></div>
     <div class="stat red"><div class="lbl">Atrasados</div><div class="val">${atrasados}</div></div>
   `;
+}
+
+// ── ALERTAS DE VALIDACIÓN ─────────────────────────────────────────────────────
+function buildAlerts() {
+  const panel = document.getElementById('alerts-panel');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const twoYears = new Date(today.getFullYear() + 2, today.getMonth(), today.getDate());
+  const DESPACHADO_ESTADOS = ['Despachado','En Tránsito (Aéreo)','En Tránsito (Marítimo)','Entregado'];
+
+  const errors = [];   // inconsistencias graves
+  const warnings = []; // advertencias
+
+  rows.forEach(r => {
+    const ref    = (r['N° Ref. COMEX'] || r['N° COMEX'] || '').trim();
+    const estado = (r['Estado del pedido'] || r['Estado del Pedido'] || '').trim();
+    const etd    = parseD(r['ETD']);
+    const eta    = parseD(r['ETA ']);
+    const stackE = parseD(r['STACKING CIERRE']);
+    const crd    = parseD(r['Fecha Compromiso Entrega Produccion']);
+
+    if (!ref) return;
+
+    // 1. ETA < ETD
+    if (etd && eta && eta < etd)
+      errors.push({ ref, msg: `ETA (${fmtD(eta)}) es anterior al ETD (${fmtD(etd)})` });
+
+    // 2. Stacking cierre > ETD
+    if (stackE && etd && stackE > etd)
+      errors.push({ ref, msg: `Stacking cierre (${fmtD(stackE)}) es posterior al ETD (${fmtD(etd)})` });
+
+    // 3. ETD < CRD
+    if (etd && crd && etd < crd)
+      errors.push({ ref, msg: `ETD (${fmtD(etd)}) es anterior al CRD (${fmtD(crd)}) — producto aún no estaría listo` });
+
+    // 4. ETA o ETD en el pasado pero no despachado
+    if (!DESPACHADO_ESTADOS.includes(estado)) {
+      if (etd && etd < today)
+        errors.push({ ref, msg: `ETD (${fmtD(etd)}) ya pasó pero el estado es "${estado}"` });
+      if (eta && eta < today)
+        errors.push({ ref, msg: `ETA (${fmtD(eta)}) ya pasó pero el estado es "${estado}"` });
+    }
+
+    // 5. Fechas muy lejanas (>2 años)
+    [['ETD', etd], ['ETA', eta], ['STACKING CIERRE', stackE], ['CRD', crd]].forEach(([lbl, d]) => {
+      if (d && d > twoYears)
+        errors.push({ ref, msg: `${lbl} (${fmtD(d)}) está a más de 2 años — posible error de año` });
+    });
+
+    // 6. CRD en menos de 10 días sin ETD ni Stacking
+    if (crd) {
+      const daysLeft = Math.round((crd - today) / 86400000);
+      if (daysLeft >= 0 && daysLeft <= 10 && !etd && !stackE)
+        warnings.push({ ref, msg: `CRD en ${daysLeft} día${daysLeft!==1?'s':''} (${fmtD(crd)}) pero sin ETD ni Stacking asignados` });
+    }
+  });
+
+  if (!errors.length && !warnings.length) {
+    panel.style.display = 'none';
+    return;
+  }
+
+  let html = `<div style="border-radius:10px;overflow:hidden;box-shadow:var(--shadow);">`;
+
+  if (errors.length) {
+    html += `
+    <div style="background:#fef2f2;border-left:4px solid #dc2626;padding:10px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;"
+         onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+      <span style="font-size:16px;">🔴</span>
+      <strong style="color:#dc2626;font-size:13px;">${errors.length} error${errors.length!==1?'es':''} de consistencia</strong>
+      <span style="margin-left:auto;color:#dc2626;font-size:11px;">▼ ver detalle</span>
+    </div>
+    <div style="background:#fff5f5;border-left:4px solid #dc2626;padding:0 16px;">
+      ${errors.map(e => `
+      <div style="padding:7px 0;border-bottom:1px solid #fee2e2;display:flex;gap:10px;align-items:baseline;">
+        <span style="font-weight:700;color:#991b1b;min-width:60px;font-size:12px;">${esc(e.ref)}</span>
+        <span style="color:#7f1d1d;font-size:12px;">${esc(e.msg)}</span>
+      </div>`).join('')}
+    </div>`;
+  }
+
+  if (warnings.length) {
+    html += `
+    <div style="background:#fffbeb;border-left:4px solid #d97706;padding:10px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;"
+         onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+      <span style="font-size:16px;">🟡</span>
+      <strong style="color:#d97706;font-size:13px;">${warnings.length} advertencia${warnings.length!==1?'s':''}</strong>
+      <span style="margin-left:auto;color:#d97706;font-size:11px;">▼ ver detalle</span>
+    </div>
+    <div style="background:#fefce8;border-left:4px solid #d97706;padding:0 16px;">
+      ${warnings.map(w => `
+      <div style="padding:7px 0;border-bottom:1px solid #fef08a;display:flex;gap:10px;align-items:baseline;">
+        <span style="font-weight:700;color:#92400e;min-width:60px;font-size:12px;">${esc(w.ref)}</span>
+        <span style="color:#78350f;font-size:12px;">${esc(w.msg)}</span>
+      </div>`).join('')}
+    </div>`;
+  }
+
+  html += `</div>`;
+  panel.innerHTML = html;
+  panel.style.display = 'block';
+
+  // Colapsar detalle por defecto si hay muchos items
+  panel.querySelectorAll('[style*="border-left:4px solid #dc2626;padding:0"],' +
+    '[style*="border-left:4px solid #d97706;padding:0"]').forEach(el => {
+    el.style.display = 'none';
+  });
+}
+
+function fmtD(d) {
+  if (!d) return '—';
+  return d.toLocaleDateString('es-CL');
 }
 
 // ── FILTERS ───────────────────────────────────────────────────────────────────
