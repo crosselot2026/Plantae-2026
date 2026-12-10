@@ -830,22 +830,39 @@ function processData(raw, filename) {
 
 // ── STATS ─────────────────────────────────────────────────────────────────────
 function buildStats() {
-  const total    = rows.length;
+  const total      = rows.length;
   const enTransito = rows.filter(r => ['En Tránsito (Aéreo)','En Tránsito (Marítimo)'].includes(r['Estado del Pedido'])).length;
-  const enProd   = rows.filter(r => r['Estado del Pedido'] === 'En Producción').length;
-  const entregado= rows.filter(r => r['Estado del Pedido'] === 'Entregado').length;
-  const otdOk    = rows.filter(r => r['Cumplimiento OTD'] === 'A tiempo').length;
-  const otdBase  = rows.filter(r => ['A tiempo','Atrasado'].includes(r['Cumplimiento OTD'])).length;
-  const otdPct   = otdBase ? Math.round(otdOk/otdBase*100) : 0;
-  const atrasados= rows.filter(r => r['Cumplimiento OTD'] === 'Atrasado').length;
+  const enProd     = rows.filter(r => r['Estado del Pedido'] === 'En Producción').length;
+  const entregado  = rows.filter(r => r['Estado del Pedido'] === 'Entregado').length;
+  const otros      = total - enTransito - enProd - entregado;
+  const otdOk      = rows.filter(r => r['Cumplimiento OTD'] === 'A tiempo').length;
+  const otdBase    = rows.filter(r => ['A tiempo','Atrasado'].includes(r['Cumplimiento OTD'])).length;
+  const otdPct     = otdBase ? Math.round(otdOk/otdBase*100) : 0;
+  const atrasados  = rows.filter(r => r['Cumplimiento OTD'] === 'Atrasado').length;
 
+  const tip = (t) => `title="${t}"`;
   document.getElementById('stats').innerHTML = `
-    <div class="stat"><div class="lbl">Total Pedidos</div><div class="val">${total}</div></div>
-    <div class="stat blue"><div class="lbl">En Tránsito</div><div class="val">${enTransito}</div></div>
-    <div class="stat yellow"><div class="lbl">En Producción</div><div class="val">${enProd}</div></div>
-    <div class="stat gray"><div class="lbl">Entregados</div><div class="val">${entregado}</div></div>
-    <div class="stat ${otdPct>=80?'':'red'}"><div class="lbl">OTD</div><div class="val">${otdPct}%</div><div class="sub">${otdOk} de ${otdBase} pedidos</div></div>
-    <div class="stat red"><div class="lbl">Atrasados</div><div class="val">${atrasados}</div></div>
+    <div class="stat" ${tip('Total de pedidos activos en la planilla')}>
+      <div class="lbl">Total Pedidos</div><div class="val">${total}</div>
+      <div class="sub">todos los estados</div></div>
+    <div class="stat blue" ${tip('Pedidos con estado "En Tránsito (Aéreo)" o "En Tránsito (Marítimo)"')}>
+      <div class="lbl">En Tránsito</div><div class="val">${enTransito}</div>
+      <div class="sub">aéreo + marítimo</div></div>
+    <div class="stat yellow" ${tip('Pedidos con estado "En Producción"')}>
+      <div class="lbl">En Producción</div><div class="val">${enProd}</div>
+      <div class="sub">pendientes de embarque</div></div>
+    <div class="stat gray" ${tip('Pedidos con estado "Entregado" (producto recibido por cliente)')}>
+      <div class="lbl">Entregados</div><div class="val">${entregado}</div>
+      <div class="sub">producto recibido</div></div>
+    <div class="stat" ${tip('Pedidos en otros estados: Despachado, Pendiente, etc.')}>
+      <div class="lbl">Otros estados</div><div class="val">${otros}</div>
+      <div class="sub">despachado, pendiente…</div></div>
+    <div class="stat ${otdPct>=80?'':'red'}" ${tip('% de pedidos entregados a tiempo según campo "Cumplimiento OTD". Solo incluye pedidos con ese campo completado.')}>
+      <div class="lbl">OTD</div><div class="val">${otdPct}%</div>
+      <div class="sub">${otdOk} de ${otdBase} con OTD registrado</div></div>
+    <div class="stat red" ${tip('Pedidos marcados como "Atrasado" en el campo "Cumplimiento OTD"')}>
+      <div class="lbl">Atrasados</div><div class="val">${atrasados}</div>
+      <div class="sub">de ${otdBase} con OTD registrado</div></div>
   `;
 }
 
