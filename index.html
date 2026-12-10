@@ -258,14 +258,13 @@ tbody td { padding: 7px 11px; white-space: nowrap; max-width: 200px; overflow: h
 <!-- DASHBOARD -->
 <div id="dashboard">
   <div class="stats" id="stats"></div>
-  <div id="alerts-panel" style="display:none;margin-bottom:12px;"></div>
-
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('table')">📋 Tabla</button>
     <button class="tab-btn" onclick="switchTab('gantt')">📅 Gantt (todos los pedidos)</button>
     <button class="tab-btn" onclick="switchTab('gantt-ops')">🗂️ Gantt Seccionada</button>
     <button class="tab-btn" onclick="switchTab('report')">📄 Reporte Cliente</button>
     <button class="tab-btn" onclick="switchTab('novedades')">🔔 Novedades</button>
+    <button class="tab-btn" id="tab-btn-alertas" onclick="switchTab('alertas')" style="display:none;">⚠️ Alertas <span id="alert-badge" style="display:none;background:#dc2626;color:white;border-radius:10px;padding:1px 6px;font-size:10px;margin-left:4px;"></span></button>
   </div>
 
   <!-- TABLE VIEW -->
@@ -479,6 +478,27 @@ tbody td { padding: 7px 11px; white-space: nowrap; max-width: 200px; overflow: h
         Para activar el seguimiento automático de modificaciones, instala el Apps Script en tu Google Sheet siguiendo las instrucciones del archivo <strong>COMEX_Tracking_AutoTimestamp.gs</strong> incluido en la carpeta del proyecto.
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ALERTAS VIEW -->
+<div id="alertas-view" style="display:none;padding:12px 0;">
+  <!-- PIN gate -->
+  <div id="alertas-pin-gate" style="text-align:center;padding:60px 20px;">
+    <div style="display:inline-block;background:white;border-radius:12px;padding:32px 40px;box-shadow:var(--shadow);max-width:320px;">
+      <div style="font-size:28px;margin-bottom:12px;">🔒</div>
+      <div style="font-weight:700;font-size:15px;color:#1a202c;margin-bottom:6px;">Sección restringida</div>
+      <div style="color:var(--gray);font-size:12px;margin-bottom:20px;">Ingresa el PIN para ver las alertas</div>
+      <input type="password" id="alertas-pin-input" maxlength="8" placeholder="PIN"
+        style="width:100%;border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-size:16px;text-align:center;letter-spacing:4px;outline:none;margin-bottom:10px;"
+        onkeydown="if(event.key==='Enter')checkAlertPin()">
+      <div id="alertas-pin-error" style="color:#dc2626;font-size:11px;margin-bottom:8px;display:none;">PIN incorrecto</div>
+      <button onclick="checkAlertPin()" style="width:100%;background:var(--green);color:white;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">Acceder</button>
+    </div>
+  </div>
+  <!-- Alert content (hidden until PIN ok) -->
+  <div id="alertas-content" style="display:none;">
+    <div id="alertas-inner"></div>
   </div>
 </div>
 
@@ -761,14 +781,37 @@ function buildStats() {
 }
 
 // ── ALERTAS DE VALIDACIÓN ─────────────────────────────────────────────────────
+const ALERTS_PIN = '1234';
+let alertsPinOk = false;
+
+function checkAlertPin() {
+  const val = document.getElementById('alertas-pin-input').value;
+  if (val === ALERTS_PIN) {
+    alertsPinOk = true;
+    document.getElementById('alertas-pin-gate').style.display = 'none';
+    document.getElementById('alertas-content').style.display = 'block';
+    renderAlertContent();
+  } else {
+    document.getElementById('alertas-pin-error').style.display = 'block';
+    document.getElementById('alertas-pin-input').value = '';
+  }
+}
+
 function buildAlerts() {
-  const panel = document.getElementById('alerts-panel');
   const today = new Date(); today.setHours(0,0,0,0);
   const twoYears = new Date(today.getFullYear() + 2, today.getMonth(), today.getDate());
   const DESPACHADO_ESTADOS = ['Despachado','En Tránsito (Aéreo)','En Tránsito (Marítimo)','Entregado'];
 
-  const errors = [];   // inconsistencias graves
-  const warnings = []; // advertencias
+  // Grupos por tipo de alerta: { label, type (error|warning), items: [{ref, detail}] }
+  const groups = [
+    { key:'eta_etd',    type:'error',   label:'ETA anterior al ETD',                      items:[] },
+    { key:'stk_etd',    type:'error',   label:'Stacking cierre posterior al ETD',          items:[] },
+    { key:'etd_crd',    type:'error',   label:'ETD anterior al CRD (producto no listo)',   items:[] },
+    { key:'past_dates', type:'error',   label:'Fechas pasadas sin estado "Despachado"',    items:[] },
+    { key:'far_dates',  type:'error',   label:'Fechas a más de 2 años (posible error de año)', items:[] },
+    { key:'crd_soon',   type:'warning', label:'CRD próximo sin ETD ni Stacking asignados', items:[] },
+  ];
+  const g = Object.fromEntries(groups.map(g => [g.key, g]));
 
   rows.forEach(r => {
     const ref    = (r['N° Ref. COMEX'] || r['N° COMEX'] || '').trim();
@@ -777,93 +820,101 @@ function buildAlerts() {
     const eta    = parseD(r['ETA ']);
     const stackE = parseD(r['STACKING CIERRE']);
     const crd    = parseD(r['Fecha Compromiso Entrega Produccion']);
-
     if (!ref) return;
 
-    // 1. ETA < ETD
     if (etd && eta && eta < etd)
-      errors.push({ ref, msg: `ETA (${fmtD(eta)}) es anterior al ETD (${fmtD(etd)})` });
+      g.eta_etd.items.push({ ref, detail: `ETA ${fmtD(eta)} · ETD ${fmtD(etd)}` });
 
-    // 2. Stacking cierre > ETD
     if (stackE && etd && stackE > etd)
-      errors.push({ ref, msg: `Stacking cierre (${fmtD(stackE)}) es posterior al ETD (${fmtD(etd)})` });
+      g.stk_etd.items.push({ ref, detail: `Stacking ${fmtD(stackE)} · ETD ${fmtD(etd)}` });
 
-    // 3. ETD < CRD
     if (etd && crd && etd < crd)
-      errors.push({ ref, msg: `ETD (${fmtD(etd)}) es anterior al CRD (${fmtD(crd)}) — producto aún no estaría listo` });
+      g.etd_crd.items.push({ ref, detail: `ETD ${fmtD(etd)} · CRD ${fmtD(crd)}` });
 
-    // 4. ETA o ETD en el pasado pero no despachado
     if (!DESPACHADO_ESTADOS.includes(estado)) {
       if (etd && etd < today)
-        errors.push({ ref, msg: `ETD (${fmtD(etd)}) ya pasó pero el estado es "${estado}"` });
-      if (eta && eta < today)
-        errors.push({ ref, msg: `ETA (${fmtD(eta)}) ya pasó pero el estado es "${estado}"` });
+        g.past_dates.items.push({ ref, detail: `ETD ${fmtD(etd)} · Estado: ${estado}` });
+      else if (eta && eta < today)
+        g.past_dates.items.push({ ref, detail: `ETA ${fmtD(eta)} · Estado: ${estado}` });
     }
 
-    // 5. Fechas muy lejanas (>2 años)
-    [['ETD', etd], ['ETA', eta], ['STACKING CIERRE', stackE], ['CRD', crd]].forEach(([lbl, d]) => {
+    [['ETD',etd],['ETA',eta],['Stacking',stackE],['CRD',crd]].forEach(([lbl,d]) => {
       if (d && d > twoYears)
-        errors.push({ ref, msg: `${lbl} (${fmtD(d)}) está a más de 2 años — posible error de año` });
+        g.far_dates.items.push({ ref, detail: `${lbl} ${fmtD(d)}` });
     });
 
-    // 6. CRD en menos de 10 días sin ETD ni Stacking
     if (crd) {
       const daysLeft = Math.round((crd - today) / 86400000);
       if (daysLeft >= 0 && daysLeft <= 10 && !etd && !stackE)
-        warnings.push({ ref, msg: `CRD en ${daysLeft} día${daysLeft!==1?'s':''} (${fmtD(crd)}) pero sin ETD ni Stacking asignados` });
+        g.crd_soon.items.push({ ref, detail: `CRD en ${daysLeft}d (${fmtD(crd)})` });
     }
   });
 
-  if (!errors.length && !warnings.length) {
-    panel.style.display = 'none';
-    return;
+  const totalErrors   = groups.filter(g=>g.type==='error').reduce((s,g)=>s+g.items.length,0);
+  const totalWarnings = groups.filter(g=>g.type==='warning').reduce((s,g)=>s+g.items.length,0);
+  const total = totalErrors + totalWarnings;
+
+  // Mostrar/ocultar tab
+  const tabBtn = document.getElementById('tab-btn-alertas');
+  const badge  = document.getElementById('alert-badge');
+  if (total > 0) {
+    tabBtn.style.display = '';
+    badge.style.display = '';
+    badge.textContent = total;
+    badge.style.background = totalErrors > 0 ? '#dc2626' : '#d97706';
+  } else {
+    tabBtn.style.display = 'none';
   }
 
-  let html = `<div style="border-radius:10px;overflow:hidden;box-shadow:var(--shadow);">`;
+  // Guardar grupos para renderizar cuando se abra el tab
+  window._alertGroups = groups;
+}
+
+function renderAlertContent() {
+  const groups = window._alertGroups || [];
+  const errors   = groups.filter(g => g.type==='error'   && g.items.length);
+  const warnings = groups.filter(g => g.type==='warning' && g.items.length);
+  let html = '';
+
+  const renderGroup = (g, color, bgHeader, bgBody, borderColor) => `
+    <div style="margin-bottom:10px;border-radius:8px;overflow:hidden;border:1px solid ${borderColor};">
+      <div style="background:${bgHeader};padding:9px 14px;display:flex;align-items:center;gap:8px;cursor:pointer;"
+           onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+        <span style="font-size:12px;font-weight:700;color:${color};">${g.label}</span>
+        <span style="margin-left:auto;background:${color};color:white;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;">${g.items.length}</span>
+      </div>
+      <div style="background:${bgBody};display:none;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          ${g.items.map((it,i) => `
+          <tr style="border-top:${i>0?'1px solid '+borderColor:'none'}">
+            <td style="padding:6px 14px;font-weight:700;color:${color};width:80px;">${esc(it.ref)}</td>
+            <td style="padding:6px 14px;color:#374151;">${esc(it.detail)}</td>
+          </tr>`).join('')}
+        </table>
+      </div>
+    </div>`;
 
   if (errors.length) {
-    html += `
-    <div style="background:#fef2f2;border-left:4px solid #dc2626;padding:10px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;"
-         onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-      <span style="font-size:16px;">🔴</span>
-      <strong style="color:#dc2626;font-size:13px;">${errors.length} error${errors.length!==1?'es':''} de consistencia</strong>
-      <span style="margin-left:auto;color:#dc2626;font-size:11px;">▼ ver detalle</span>
-    </div>
-    <div style="background:#fff5f5;border-left:4px solid #dc2626;padding:0 16px;">
-      ${errors.map(e => `
-      <div style="padding:7px 0;border-bottom:1px solid #fee2e2;display:flex;gap:10px;align-items:baseline;">
-        <span style="font-weight:700;color:#991b1b;min-width:60px;font-size:12px;">${esc(e.ref)}</span>
-        <span style="color:#7f1d1d;font-size:12px;">${esc(e.msg)}</span>
-      </div>`).join('')}
-    </div>`;
+    html += `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#dc2626;letter-spacing:.5px;margin:0 0 8px 2px;">🔴 Errores de consistencia</div>`;
+    errors.forEach(g => { html += renderGroup(g,'#dc2626','#fef2f2','#fff5f5','#fecaca'); });
   }
-
   if (warnings.length) {
-    html += `
-    <div style="background:#fffbeb;border-left:4px solid #d97706;padding:10px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;"
-         onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-      <span style="font-size:16px;">🟡</span>
-      <strong style="color:#d97706;font-size:13px;">${warnings.length} advertencia${warnings.length!==1?'s':''}</strong>
-      <span style="margin-left:auto;color:#d97706;font-size:11px;">▼ ver detalle</span>
-    </div>
-    <div style="background:#fefce8;border-left:4px solid #d97706;padding:0 16px;">
-      ${warnings.map(w => `
-      <div style="padding:7px 0;border-bottom:1px solid #fef08a;display:flex;gap:10px;align-items:baseline;">
-        <span style="font-weight:700;color:#92400e;min-width:60px;font-size:12px;">${esc(w.ref)}</span>
-        <span style="color:#78350f;font-size:12px;">${esc(w.msg)}</span>
-      </div>`).join('')}
-    </div>`;
+    html += `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#d97706;letter-spacing:.5px;margin:${errors.length?'16px':0} 0 8px 2px;">🟡 Advertencias</div>`;
+    warnings.forEach(g => { html += renderGroup(g,'#d97706','#fffbeb','#fefce8','#fde68a'); });
+  }
+  if (!errors.length && !warnings.length) {
+    html = `<div style="text-align:center;padding:48px;color:var(--gray);">✅ Sin alertas — todos los pedidos están consistentes</div>`;
   }
 
-  html += `</div>`;
-  panel.innerHTML = html;
-  panel.style.display = 'block';
-
-  // Colapsar detalle por defecto si hay muchos items
-  panel.querySelectorAll('[style*="border-left:4px solid #dc2626;padding:0"],' +
-    '[style*="border-left:4px solid #d97706;padding:0"]').forEach(el => {
-    el.style.display = 'none';
-  });
+  document.getElementById('alertas-inner').innerHTML =
+    `<div style="background:white;border-radius:10px;box-shadow:var(--shadow);padding:16px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+        <span style="font-weight:700;font-size:14px;color:#1a202c;">⚠️ Alertas de validación</span>
+        <button onclick="alertsPinOk=false;document.getElementById('alertas-content').style.display='none';document.getElementById('alertas-pin-gate').style.display='block';document.getElementById('alertas-pin-input').value='';"
+          style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:11px;color:var(--gray);cursor:pointer;">🔒 Cerrar sesión</button>
+      </div>
+      ${html}
+    </div>`;
 }
 
 function fmtD(d) {
@@ -981,17 +1032,21 @@ function esc(s) {
 
 // ── TABS ──────────────────────────────────────────────────────────────────────
 function switchTab(tab) {
-  document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',
-    (i===0&&tab==='table')||(i===1&&tab==='gantt')||(i===2&&tab==='gantt-ops')||(i===3&&tab==='report')||(i===4&&tab==='novedades')));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  const tabMap = {table:0, gantt:1, 'gantt-ops':2, report:3, novedades:4, alertas:5};
+  const idx = tabMap[tab];
+  if (idx !== undefined) document.querySelectorAll('.tab-btn')[idx]?.classList.add('active');
   document.getElementById('table-view').style.display      = tab==='table'      ? 'block' : 'none';
   document.getElementById('gantt-view').style.display      = tab==='gantt'      ? 'block' : 'none';
   document.getElementById('gantt-ops-view').style.display  = tab==='gantt-ops'  ? 'block' : 'none';
   document.getElementById('report-view').style.display     = tab==='report'     ? 'block' : 'none';
   document.getElementById('novedades-view').style.display  = tab==='novedades'  ? 'block' : 'none';
+  document.getElementById('alertas-view').style.display    = tab==='alertas'    ? 'block' : 'none';
   if (tab==='gantt')      drawGantt();
   if (tab==='gantt-ops')  drawGanttOps();
   if (tab==='report')     drawReport();
   if (tab==='novedades')  drawNovedades();
+  if (tab==='alertas' && alertsPinOk) renderAlertContent();
 }
 
 // ── GANTT ─────────────────────────────────────────────────────────────────────
