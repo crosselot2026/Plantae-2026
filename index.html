@@ -1829,8 +1829,33 @@ async function drawNovedades() {
     return;
   }
 
+  // ── Filtrar por usuario (comerciales ven solo sus clientes) ──
+  const historialFiltrado = (() => {
+    const uid  = sessionStorage.getItem('authUser');
+    const user = uid && USERS[uid];
+    if (!user || user.role !== 'comercial') return historialRows;
+    const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+    // Mapa ref → País Destino desde allRows (para resolver Huvepharma por región)
+    const paisPorRef = {};
+    allRows.forEach(r => {
+      const ref = String(r['N° Ref. COMEX'] || r['N° COMEX'] || '').trim();
+      if (ref) paisPorRef[ref] = r['País Destino'] || '';
+    });
+    return historialRows.filter(h => {
+      const cli  = norm(h['Cliente'] || '');
+      const ref  = String(h['N° COMEX'] || '').trim();
+      const pais = paisPorRef[ref] || '';
+      if (cli.includes('huvepharma')) {
+        if (user.huve === 'americas') return isAmericasOceania(pais);
+        if (user.huve === 'europa')   return !isAmericasOceania(pais);
+        return false;
+      }
+      return (user.clients || []).some(kw => cli.includes(norm(kw)));
+    });
+  })();
+
   // ── Filtrar por rango de fechas ──
-  const filtered = historialRows.filter(r => {
+  const filtered = historialFiltrado.filter(r => {
     const ts = parseTS(r['Fecha']);
     if (!ts) return false;
     if (fromD && ts < fromD) return false;
@@ -1847,7 +1872,7 @@ async function drawNovedades() {
   if (filtered.length === 0) {
     const sample = historialRows[0] ? JSON.stringify(historialRows[0]).slice(0,200) : 'vacío';
     const sampleDate = historialRows[0] ? Object.values(historialRows[0])[0] : '—';
-    novOut.innerHTML = `<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios en el período seleccionado.<br><small style="color:#999">(${historialRows.length} filas · fecha muestra: "${sampleDate}" · parseTS="${parseTS(sampleDate)}")</small></div>`;
+    novOut.innerHTML = `<div style="text-align:center;padding:40px;color:var(--gray);font-size:13px;">No hay cambios en el período seleccionado.<br><small style="color:#999">(${historialFiltrado.length} filas · fecha muestra: "${sampleDate}" · parseTS="${parseTS(sampleDate)}")</small></div>`;
     return;
   }
 
@@ -1893,7 +1918,9 @@ async function drawNovedades() {
     const snapEstado = sv('Estado del pedido');
     const snapCRD    = sv('Fecha Compromiso Entrega Produccion');
     const snapETD    = sv('ETD');
+    const snapATD    = sv('ATD');
     const snapETA    = sv('ETA ');
+    const snapATA    = sv('ATA');
     const snapNave   = sv('Nave');
     const snapNaviera= sv('Naviera');
     const snapSTK    = sv('STACKING CIERRE');
@@ -1906,7 +1933,9 @@ async function drawNovedades() {
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">Estado</div><strong style="color:#1e293b;">${esc(snapEstado)}</strong></div>
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">CRD</div>${esc(snapCRD)}</div>
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">ETD</div>${esc(snapETD)}</div>
+          ${snapATD !== '—' ? `<div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">ATD</div>${esc(snapATD)}</div>` : ''}
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">ETA</div>${esc(snapETA)}</div>
+          ${snapATA !== '—' ? `<div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">ATA</div>${esc(snapATA)}</div>` : ''}
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">Nave</div>${esc(snapNaveLabel)}</div>
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">Stacking cierre</div>${esc(snapSTK)}</div>
           <div><div style="font-size:9px;text-transform:uppercase;color:var(--gray);font-weight:700;margin-bottom:1px;">Booking</div>${esc(snapBooking)}</div>
