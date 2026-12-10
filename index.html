@@ -681,7 +681,7 @@ const USERS = {
   '160982896': { pw: 'PlantaeCR', name: 'Cristian Rosselot',role: 'admin' },
   // ── COMERCIALES (filtrado por clientes) ──
   '174031967': { pw: 'PlantaeFK', name: 'Fernando Kuhlmann', role: 'comercial',
-    clients: ['pastoral','biokey','innovad','behn meyer','addicco','actifeed',
+    clients: ['pastoral','biokey','innovad','behn meyer','addicco','addicoo','actifeed',
               'orffa','dietaxion','dostofarm','lowland','patent co','patent co.',
               'shenyang','simbiohl'],
     huve: 'europa'   // ve Huvepharma de Europa, Africa y Asia
@@ -690,7 +690,7 @@ const USERS = {
     clients: ['brewster','bioquifa','alinat','montana','khona','oil-dri','oil dri','skretting'],
     huve: 'americas' // ve Huvepharma de América y Oceanía
   },
-  '138321681': { pw: 'PlantaeJG', name: 'Sebastian Gonzalez', role: 'comercial',
+  '138321681': { pw: 'PlantaeSG', name: 'Sebastian Gonzalez', role: 'comercial',
     clients: ['gropro','verdesian','e. marker','e.marker','cosmocel','doehler',
               'garuda','san agrow']
   },
@@ -768,7 +768,12 @@ function applyUserFilter() {
 function processData(raw, filename) {
   headers = Object.keys(raw[0] || {}).filter(h => h && !h.startsWith('__EMPTY'));
   allRows = raw
-    .filter(r => headers.some(h => r[h] && String(r[h]).trim() && r[h] !== '#REF!' && r[h] !== '#VALUE!'))
+    .filter(r => {
+      const ref = String(r['N° Ref. COMEX'] || r['N° COMEX'] || '').trim();
+      const cli = String(r['Cliente'] || '').trim();
+      return (ref && ref !== 'nan' && ref !== '#REF!' && ref !== '#VALUE!') ||
+             (cli && cli !== 'nan' && cli !== '#REF!' && cli !== '#VALUE!');
+    })
     .map(r => {
       const o = {};
       headers.forEach(h => {
