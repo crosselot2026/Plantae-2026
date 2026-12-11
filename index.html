@@ -893,6 +893,8 @@ function buildAlerts() {
     { key:'past_dates', type:'error',   label:'Fechas pasadas sin estado "Despachado"',    items:[] },
     { key:'far_dates',  type:'error',   label:'Fechas a más de 2 años (posible error de año)', items:[] },
     { key:'crd_soon',   type:'warning', label:'CRD próximo sin ETD ni Stacking asignados', items:[] },
+    { key:'bl_missing', type:'warning', label:'BL/AWB faltante en pedido ya despachado (afecta cobranza)', items:[] },
+    { key:'bl_before_guia', type:'error', label:'Fecha BL/AWB anterior a Guía de Despacho (error de ingreso)', items:[] },
   ];
   const g = Object.fromEntries(groups.map(g => [g.key, g]));
 
@@ -903,6 +905,9 @@ function buildAlerts() {
     const eta    = parseD(r['ETA ']);
     const stackE = parseD(r['STACKING CIERRE']);
     const crd    = parseD(r['Fecha Compromiso Entrega Produccion']);
+    const atd    = parseD(r['ATD']);
+    const blDate = parseD(r['Fecha de BL / AWB / CRT']);
+    const guia   = parseD(r['Fecha Guía de Despacho']);
     if (!ref) return;
 
     if (etd && eta && eta < etd)
@@ -931,6 +936,14 @@ function buildAlerts() {
       if (daysLeft >= 0 && daysLeft <= 10 && !etd && !stackE)
         g.crd_soon.items.push({ ref, detail: `CRD en ${daysLeft}d (${fmtD(crd)})` });
     }
+
+    // BL/AWB faltante: ya zarpó (tiene ATD) pero no tiene fecha de BL
+    if (atd && !blDate && !['Entregado','Cancelado'].includes(estado))
+      g.bl_missing.items.push({ ref, detail: `ATD ${fmtD(atd)} · sin Fecha BL/AWB` });
+
+    // BL/AWB anterior a Guía de Despacho: físicamente imposible
+    if (blDate && guia && blDate < guia)
+      g.bl_before_guia.items.push({ ref, detail: `BL ${fmtD(blDate)} · Guía ${fmtD(guia)}` });
   });
 
   const totalErrors   = groups.filter(g=>g.type==='error').reduce((s,g)=>s+g.items.length,0);
